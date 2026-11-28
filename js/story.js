@@ -40,23 +40,6 @@ async function getJSON(url) {
   return data;
 }
 
-async function showList(slug) {
-  const { topic, stories } = await getJSON(`/api/stories?topic=${encodeURIComponent(slug)}`);
-  document.getElementById('top-title').textContent = topic.name_en;
-  document.body.style.setProperty('--accent', `var(--${topic.slug})`);
-  status.textContent = stories.length ? '' : 'Nothing important new.';
-  const list = el('div', 'story-list');
-  for (const s of stories) {
-    const a = el('a', 'story-card');
-    a.href = `story.html?id=${s.id}`;
-    const meta = el('div', 'meta');
-    meta.append(patch(s.label), el('span', 'time', timeAgo(s.updated_at)));
-    a.append(meta, el('h2', 'card-title', s.headline.en), el('p', 'card-text', s.bottom_line || ''));
-    list.append(a);
-  }
-  view.replaceChildren(list);
-}
-
 async function showStory(id) {
   const { story } = await getJSON(`/api/stories?id=${encodeURIComponent(id)}`);
   const t = story.topics;
@@ -65,7 +48,7 @@ async function showStory(id) {
   for (const k in en) if (en[k] === 'אין מספיק מידע') en[k] = 'Not enough information';
   document.title = `${story.headline.en} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug})`);
-  document.getElementById('back').href = `story.html?topic=${t.slug}`;
+  document.getElementById('back').href = `/?topic=${t.slug}`;
   status.textContent = '';
 
   const meta = el('div', 'meta');
@@ -107,7 +90,8 @@ async function showStory(id) {
 
 const id = params.get('id');
 const topic = params.get('topic');
-(id ? showStory(id) : showList(topic || 'tesla')).catch(err => {
+if (!id) location.replace(topic ? `/?topic=${encodeURIComponent(topic)}` : '/');
+(id ? showStory(id) : Promise.resolve()).catch(err => {
   console.error(err);
   status.textContent = 'Could not load. Try again in a minute.';
 });
