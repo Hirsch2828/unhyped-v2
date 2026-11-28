@@ -189,8 +189,9 @@
         100
       ],
       "retryOnFail": true,
-      "maxTries": 3,
+      "maxTries": 5,
       "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
       "id": "filter-flash-lite"
     },
     {
@@ -233,8 +234,9 @@
         100
       ],
       "retryOnFail": true,
-      "maxTries": 3,
+      "maxTries": 5,
       "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
       "id": "write-flash"
     },
     {

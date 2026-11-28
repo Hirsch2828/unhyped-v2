@@ -21,7 +21,8 @@ def gemini(name, pos, model_key, req_key):
             "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json." + req_key + ") }}",
             "options": {"timeout": 120000, "batching": {"batch": {"batchSize": 1, "batchInterval": 4000}}}},
             "name": name, "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": pos,
-            "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000}
+            "retryOnFail": True, "maxTries": 5, "waitBetweenTries": 5000,
+            "onError": "continueRegularOutput"}
 
 def code(name, pos, file):
     return {"parameters": {"jsCode": src(file)}, "name": name, "type": "n8n-nodes-base.code", "typeVersion": 2, "position": pos}
