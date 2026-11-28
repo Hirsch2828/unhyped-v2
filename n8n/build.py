@@ -19,7 +19,7 @@ def gemini(name, pos, model_key, req_key):
     return {"parameters": {"method": "POST", "url": "=" + GEM + "{{ $('Config').first().json." + model_key + " }}:generateContent",
             "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
             "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json." + req_key + ") }}",
-            "options": {"timeout": 120000, "batching": {"batch": {"batchSize": 1, "batchInterval": 4000}}}},
+            "options": {"timeout": 300000, "batching": {"batch": {"batchSize": 1, "batchInterval": 4000}}}},
             "name": name, "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": pos,
             "retryOnFail": True, "maxTries": 5, "waitBetweenTries": 5000,
             "onError": "continueRegularOutput"}
