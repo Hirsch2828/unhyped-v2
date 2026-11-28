@@ -9,7 +9,7 @@ Topic: {TOPIC} (type: {KIND}).
 
 Hard rules:
 1. Use only facts from the provided articles. Every claim must cite a source URL from the input.
-2. If there is no information for a section, write exactly "Not enough information" (Hebrew: "אין מספיק מידע"). Never invent analyst opinions, numbers, prices or quotes.
+2. If there is no information for a section, write exactly "Not enough information" in the "en" object, and exactly "אין מספיק מידע" in the "he" object. Never put Hebrew in "en". Never invent analyst opinions, numbers, prices or quotes.
 3. Never say buy, sell or hold. Label: "official" = the company/club/body itself or an official filing confirms it. "report" = credible media report, not confirmed officially. "rumor" = a single non-official source, or unconfirmed claims.
 
 Style: plain English, short sentences, no hype, no clickbait, no emojis. 1-3 sentences per section.

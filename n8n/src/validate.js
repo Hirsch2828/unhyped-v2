@@ -20,6 +20,7 @@ $input.all().forEach((item, i) => {
     if (!sec) return fail('missing sections.' + lang);
     for (const k of KEYS) if (typeof sec[k] !== 'string' || !sec[k].trim()) return fail('missing ' + lang + '.' + k);
   }
+  for (const k of KEYS) if (s.sections.en[k] === 'אין מספיק מידע') s.sections.en[k] = 'Not enough information';
   if (!['official','report','rumor'].includes(s.label)) return fail('bad label');
   if (!['positive','negative','neutral'].includes(s.sentiment)) return fail('bad sentiment');
   const strength = Math.round(Number(s.sentiment_strength));

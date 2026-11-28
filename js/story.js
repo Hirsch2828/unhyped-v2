@@ -60,7 +60,9 @@ async function showList(slug) {
 async function showStory(id) {
   const { story } = await getJSON(`/api/stories?id=${encodeURIComponent(id)}`);
   const t = story.topics;
-  const en = story.sections.en;
+  const en = { ...story.sections.en };
+  // The model sometimes writes the Hebrew 'not enough info' in the English text
+  for (const k in en) if (en[k] === 'אין מספיק מידע') en[k] = 'Not enough information';
   document.title = `${story.headline.en} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug})`);
   document.getElementById('back').href = `story.html?topic=${t.slug}`;
