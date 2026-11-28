@@ -11,7 +11,10 @@ async function loadTopics() {
     list.replaceChildren();
     for (const t of data.topics) {
       const li = document.createElement('li');
-      li.textContent = t.name_en;
+      const a = document.createElement('a');
+      a.href = `story.html?topic=${t.slug}`;
+      a.textContent = t.name_en;
+      li.append(a);
       li.style.setProperty('--accent', `var(--${t.slug})`);
       list.append(li);
     }

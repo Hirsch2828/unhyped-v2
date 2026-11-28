@@ -48,3 +48,57 @@ h1 { font-size: 28px; line-height: 36px; font-weight: 700; margin: 24px 0 8px; }
   border-radius: var(--r-md);
   font-weight: 600; font-size: 18px;
 }
+
+/* Milestone 2: story screen */
+a { color: inherit; }
+.back { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 22px; text-decoration: none; }
+.top-title { font-weight: 700; font-size: 20px; }
+.top-spacer { min-width: 44px; }
+
+.meta { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.time { color: var(--muted); font-size: 12px; line-height: 18px; font-weight: 500; }
+.patch {
+  display: inline-block; padding: 2px 8px; border-radius: var(--r-sm);
+  font-size: 12px; line-height: 18px; font-weight: 700; letter-spacing: 0.5px;
+}
+.patch-official { background: var(--official); color: var(--white); }
+.patch-report { background: var(--report); color: var(--ink); }
+.patch-rumor { background: var(--rumor); color: var(--white); }
+
+.story-title { font-size: 28px; line-height: 36px; margin: 8px 0 16px; }
+.bottom-line {
+  background: var(--white); border: 1px solid var(--line);
+  border-left: 4px solid var(--accent, var(--ink));
+  border-radius: var(--r-md); padding: 16px; margin-bottom: 16px;
+}
+.bl-title { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0 0 4px; }
+.bottom-line p { margin: 0; }
+
+.sections { border-top: 1px solid var(--line); }
+.section { border-bottom: 1px solid var(--line); }
+.section summary {
+  min-height: 48px; display: flex; align-items: center; justify-content: space-between;
+  font-weight: 600; cursor: pointer; list-style: none;
+}
+.section summary::-webkit-details-marker { display: none; }
+.section summary::after { content: '⌄'; font-size: 18px; }
+.section[open] summary::after { content: '⌃'; }
+.section-body p { margin: 0 0 12px; }
+
+.sources { margin-top: 24px; }
+.h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0 0 8px; }
+.source-link {
+  display: block; padding: 12px 0; min-height: 44px;
+  border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px;
+}
+
+.story-list { display: grid; gap: 8px; }
+.story-card {
+  display: block; text-decoration: none; background: var(--white);
+  border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 16px;
+}
+.card-title { font-size: 18px; line-height: 24px; margin: 4px 0; }
+.card-text { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.topic-list li a { flex: 1; align-self: stretch; display: flex; align-items: center; text-decoration: none; }

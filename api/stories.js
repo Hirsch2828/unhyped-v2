@@ -1,27 +1,56 @@
 import { supabase } from '../lib/supabase.js';
 
-// Milestone 1: only ?topics=1 (list of active topics).
-// ?topic= and ?id= are added in Milestone 2 and 3.
+// GET /api/stories?topics=1          -> active topics
+// GET /api/stories?topic=tesla       -> visible stories of a topic, by importance then time
+// GET /api/stories?id=<uuid>         -> one visible story
+const UUID = /^[0-9a-f-]{36}$/i;
+const SLUG = /^[a-z0-9-]{1,40}$/;
+
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
-  if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+  try {
+    const { topics, topic, id } = req.query;
 
-  if (req.query.topics) {
-    const { data, error } = await supabase
-      .from('topics')
-      .select('slug, name_en, name_he, kind, ticker')
-      .eq('active', true)
-      .order('sort_order');
-
-    if (error) {
-      console.error('topics query failed', error);
-      return res.status(500).json({ error: 'Could not load topics' });
+    if (topics) {
+      const { data, error } = await supabase
+        .from('topics').select('slug, name_en, name_he, kind, ticker')
+        .eq('active', true).order('sort_order');
+      if (error) throw error;
+      return res.status(200).json({ topics: data });
     }
-    return res.status(200).json({ topics: data });
-  }
 
-  return res.status(400).json({ error: 'Unknown request' });
+    if (id) {
+      if (!UUID.test(id)) return res.status(400).json({ error: 'Bad id' });
+      const { data, error } = await supabase
+        .from('stories')
+        .select('id, headline, sections, label, sentiment, sentiment_strength, importance, sources, created_at, updated_at, topics(slug, name_en, name_he, kind, ticker)')
+        .eq('id', id).eq('hidden', false).maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: 'Story not found' });
+      return res.status(200).json({ story: data });
+    }
+
+    if (topic) {
+      if (!SLUG.test(topic)) return res.status(400).json({ error: 'Bad topic' });
+      const { data: t, error: tErr } = await supabase
+        .from('topics').select('id, slug, name_en, name_he, kind, ticker').eq('slug', topic).maybeSingle();
+      if (tErr) throw tErr;
+      if (!t) return res.status(404).json({ error: 'Topic not found' });
+
+      const { data, error } = await supabase
+        .from('stories')
+        .select('id, headline, bottom_line:sections->en->>bottom_line, label, importance, updated_at')
+        .eq('topic_id', t.id).eq('hidden', false)
+        .order('updated_at', { ascending: false }).limit(50);
+      if (error) throw error;
+      return res.status(200).json({ topic: t, stories: data });
+    }
+
+    return res.status(400).json({ error: 'Unknown request' });
+  } catch (err) {
+    console.error('stories api failed', err);
+    return res.status(500).json({ error: 'Could not load stories' });
+  }
 }
