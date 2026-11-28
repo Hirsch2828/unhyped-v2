@@ -1,4 +1,4 @@
-// GET /api/quote?symbol=TSLA -> { symbol, price, change, change_pct, time }
+// GET /api/quote?symbol=TSLA -> { symbol, price, change, change_pct, high, low, time }
 // Finnhub free tier. The key lives only in Vercel (FINNHUB_API_KEY), never in the browser.
 const SYMBOL = /^[A-Z.]{1,10}$/;
 
@@ -16,7 +16,7 @@ export default async function handler(req, res) {
     if (!r.ok || !q || !q.c) throw new Error('Finnhub ' + r.status);
     // Cache 5 minutes at the edge so many friends = few Finnhub calls
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    return res.status(200).json({ symbol, price: q.c, change: q.d, change_pct: q.dp, time: q.t * 1000 });
+    return res.status(200).json({ symbol, price: q.c, change: q.d, change_pct: q.dp, high: q.h, low: q.l, time: q.t * 1000 });
   } catch (err) {
     console.error('quote failed', err);
     return res.status(502).json({ error: 'Price unavailable' });

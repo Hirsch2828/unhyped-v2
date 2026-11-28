@@ -7,7 +7,6 @@ const nav = document.getElementById('nav');
 const PREFS = 'unhyped.prefs';      // { topics: [slug], default: slug, notify: 'off'|'important'|'all' }
 const VISITS = 'unhyped.visits';    // { slug: iso time of last visit }
 const MAX = 10;
-const INK_TEXT = new Set(['nvidia', 'ai', 'robotics']); // light topic colors take dark text
 
 // ---------- small helpers ----------
 const store = {
@@ -34,10 +33,19 @@ async function getJSON(url) {
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
-function header() {
+function header(liveText) {
   const h = el('header', 'top');
-  h.append(el('span', 'logo', 'unhyped'));
+  const logo = el('span', 'logo', 'unhyped');
+  logo.append(el('i', '', '.'));
+  h.append(logo);
+  if (liveText) { const l = el('span', 'live'); l.append(el('b'), liveText); h.append(l); }
   return h;
+}
+function bars(n) {
+  const w = el('span', 'imp');
+  w.setAttribute('aria-label', `Importance ${n} of 10`);
+  for (let i = 0; i < 10; i++) w.append(el('i', i < n ? 'f' : ''));
+  return w;
 }
 
 let TOPICS = [];
@@ -104,7 +112,8 @@ function setupFeed(prefs) {
   const back = el('button', 'back', '←');
   back.setAttribute('aria-label', 'Back');
   back.addEventListener('click', () => pickTopics(prefs));
-  top.append(back, el('span', 'logo', 'unhyped'), el('span', 'top-spacer'));
+  const logo = el('span', 'logo', 'unhyped'); logo.append(el('i', '', '.'));
+  top.append(back, logo, el('span', 'top-spacer'));
 
   let def = prefs.topics.includes(prefs.default) ? prefs.default : prefs.topics[0];
   let notify = prefs.notify || 'important';
@@ -160,34 +169,42 @@ function baselineFor(slug) {
   return base;
 }
 
-function storyCard(s) {
-  const a = el('a', 'story-card');
+function storyCard(s, lead) {
+  const a = el('a', lead ? 'story-card lead' : 'story-card');
   a.href = `story.html?id=${s.id}`;
   const meta = el('div', 'meta');
-  meta.append(patch(s.label), el('span', 'time', timeAgo(s.updated_at)));
+  meta.append(patch(s.label), el('span', 'time', timeAgo(s.updated_at)), bars(s.importance || 0));
   a.append(meta, el('h3', 'card-title', s.headline.en), el('p', 'card-text clamp2', s.bottom_line || ''));
   return a;
 }
 
-async function stockCard(t) {
-  if (!t.ticker) return null;
-  const card = el('section', 'stock');
-  card.hidden = true;
+// Price next to the title, and a day-range bar (low .. high, marker = now). Hidden if no price service.
+async function stockParts(t, quoteSlot, rangeSlot) {
+  if (!t.ticker) return;
   try {
     const q = await getJSON(`/api/quote?symbol=${t.ticker}`);
+    if (!document.body.contains(quoteSlot)) return;
     const up = q.change >= 0;
     const sign = up ? '+' : '−';
-    card.innerHTML = `<div class="stock-row"><span class="ticker"></span><span class="price"></span></div>
-      <div class="stock-row"><span class="change ${up ? 'up' : 'down'}"></span><span class="delay">15 min delay</span></div>`;
-    card.querySelector('.ticker').textContent = q.symbol;
-    card.querySelector('.price').textContent = `$${q.price.toFixed(2)}`;
-    card.querySelector('.change').textContent =
-      `${up ? '▲' : '▼'} ${sign}${Math.abs(q.change).toFixed(2)} (${sign}${Math.abs(q.change_pct).toFixed(2)}%)`;
-    card.hidden = false;
+    const quote = el('div', 'quote');
+    quote.append(el('div', 'price', `$${q.price.toFixed(2)}`),
+      el('div', `change ${up ? 'up' : 'down'}`, `${up ? '▲' : '▼'} ${sign}${Math.abs(q.change).toFixed(2)} · ${sign}${Math.abs(q.change_pct).toFixed(2)}%`));
+    quoteSlot.replaceWith(quote);
+    if (q.high > q.low) {
+      const pos = Math.min(100, Math.max(0, ((q.price - q.low) / (q.high - q.low)) * 100));
+      const range = el('div', 'range');
+      const bar = el('div', 'bar');
+      const fill = el('i'); fill.style.width = pos + '%';
+      const mark = el('u'); mark.style.left = pos + '%';
+      bar.append(fill, mark);
+      const labels = el('div', 'range-labels');
+      labels.append(el('span', '', `L ${q.low.toFixed(2)}`), el('span', '', `${q.symbol} · DAY RANGE · 15 MIN DELAY`), el('span', '', `H ${q.high.toFixed(2)}`));
+      range.append(bar, labels);
+      rangeSlot.replaceWith(range);
+    }
   } catch (err) {
-    console.warn('no quote', err.message); // no price service: hide the card
+    console.warn('no quote', err.message);
   }
-  return card;
 }
 
 async function section(prefs, slug) {
@@ -197,10 +214,10 @@ async function section(prefs, slug) {
   document.body.style.setProperty('--accent', `var(--${slug}, var(--ink))`);
 
   // tabs: same order, same place, every time
-  const tabs = el('div', 'tabs');
+  const tabs = el('div', 'seg');
   tabs.setAttribute('role', 'tablist');
   for (const s of prefs.topics) {
-    const b = el('button', INK_TEXT.has(s) ? 'tab ink-text' : 'tab', topicBySlug(s)?.name_en || s);
+    const b = el('button', 'tab', topicBySlug(s)?.name_en || s);
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
@@ -212,32 +229,42 @@ async function section(prefs, slug) {
     tabs.append(b);
   }
 
-  const head = el('div', 'topic-head');
+  const eyebrow = el('div', 'eyebrow', 'Following');
+  const titleRow = el('div', 'topic-title');
   const name = el('h1', 'topic-name');
   name.innerHTML = `<span class="topic-icon">${icon(slug, 28)}</span>`;
   name.append(t.name_en);
-  head.append(name, el('span', 'following', 'Following'));
+  const quoteSlot = el('span');
+  titleRow.append(name, quoteSlot);
+  const rangeSlot = el('div');
 
   const body = el('div', 'section-list');
   body.append(el('p', 'muted', 'Loading…'));
-  const stockSlot = el('div');
-  app.replaceChildren(header(), tabs, head, stockSlot, body);
+  const head = header();
+  app.replaceChildren(head, tabs, eyebrow, titleRow, rangeSlot, body);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
-  stockCard(t).then(c => { if (c && document.body.contains(stockSlot)) stockSlot.replaceWith(c); });
+  stockParts(t, quoteSlot, rangeSlot);
 
   const base = baselineFor(slug);
   try {
-    const { stories } = await getJSON(`/api/stories?topic=${slug}`);
+    const { stories, topic: info } = await getJSON(`/api/stories?topic=${slug}`);
     if (!document.body.contains(body)) return; // user switched tab meanwhile
+    if (info && info.last_run_at) head.replaceWith(header(`Updated ${timeAgo(info.last_run_at)}`));
+    const today = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5).length;
+    eyebrow.textContent = `Following · ${today} ${today === 1 ? 'story' : 'stories'} today`;
     const fresh = base ? stories.filter(s => s.updated_at > base) : stories;
     const older = base ? stories.filter(s => s.updated_at <= base) : [];
     fresh.sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
 
-    const parts = [];
-    parts.push(el('h2', 'h2', base ? 'Since your last visit' : 'Latest'));
+    const secHead = (title, note, cls) => {
+      const h = el('div', cls ? `sec-head ${cls}` : 'sec-head');
+      h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
+      return h;
+    };
+    const parts = [secHead(base ? 'Since your last visit' : 'Latest', fresh.length ? `${fresh.length} new` : '')];
     if (fresh.length) {
-      const l = el('div', 'story-list'); fresh.forEach(s => l.append(storyCard(s))); parts.push(l);
+      const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {
       const empty = el('div', 'empty');
       empty.innerHTML = `<svg width="64" height="56" viewBox="0 0 64 56" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="8" y="4" width="48" height="36" rx="3"/><rect x="14" y="10" width="36" height="22"/><path d="M24 40v6h16v-6M16 52h32"/><path d="M22 21h4M38 21h4M28 26c2 1.5 6 1.5 8 0"/></svg>`;
@@ -246,7 +273,7 @@ async function section(prefs, slug) {
       parts.push(empty);
     }
     if (older.length) {
-      parts.push(el('h2', 'h2 earlier', 'Earlier'));
+      parts.push(secHead('Earlier', `${older.length}`, 'earlier'));
       const l = el('div', 'story-list'); older.forEach(s => l.append(storyCard(s))); parts.push(l);
     }
     body.replaceChildren(...parts);

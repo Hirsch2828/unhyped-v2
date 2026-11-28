@@ -35,7 +35,7 @@ export default async function handler(req, res) {
     if (topic) {
       if (!SLUG.test(topic)) return res.status(400).json({ error: 'Bad topic' });
       const { data: t, error: tErr } = await supabase
-        .from('topics').select('id, slug, name_en, name_he, kind, ticker').eq('slug', topic).maybeSingle();
+        .from('topics').select('id, slug, name_en, name_he, kind, ticker, last_run_at').eq('slug', topic).maybeSingle();
       if (tErr) throw tErr;
       if (!t) return res.status(404).json({ error: 'Topic not found' });
 

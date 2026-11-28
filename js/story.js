@@ -49,43 +49,70 @@ async function showStory(id) {
   document.title = `${story.headline.en} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug})`);
   document.getElementById('back').href = `/?topic=${t.slug}`;
+  document.getElementById('top-title').textContent = `${t.name_en} · Story`;
   status.textContent = '';
 
+  const n = (story.sources || []).length;
   const meta = el('div', 'meta');
-  meta.append(patch(story.label), el('span', 'time', timeAgo(story.updated_at)));
+  meta.append(patch(story.label), el('span', 'time', `${n} ${n === 1 ? 'source' : 'sources'} · ${timeAgo(story.updated_at)}`));
 
   const bottom = el('section', 'bottom-line');
-  bottom.append(el('h2', 'bl-title', 'Bottom line'), el('p', '', en.bottom_line));
+  bottom.append(el('div', 'eyebrow', 'Bottom line'), el('p', '', en.bottom_line));
+
+  // Importance + sentiment panel
+  const gauges = el('div', 'gauges');
+  const g1 = el('div', 'gauge');
+  g1.append(el('span', 'eyebrow', 'Importance'), el('b', '', `${story.importance} / 10`));
+  const g2 = el('div', 'gauge');
+  const sent = story.sentiment || 'neutral';
+  const color = sent === 'positive' ? 'var(--up)' : sent === 'negative' ? 'var(--down)' : 'var(--ink2)';
+  const sb = el('b', '', sent[0].toUpperCase() + sent.slice(1));
+  sb.style.color = color;
+  const strength = el('div', 'strength');
+  for (let i = 0; i < 3; i++) {
+    const seg = el('i');
+    if (i < (story.sentiment_strength || 1)) seg.style.background = color;
+    strength.append(seg);
+  }
+  strength.setAttribute('aria-label', `Intensity ${story.sentiment_strength || 1} of 3`);
+  g2.append(el('span', 'eyebrow', 'Sentiment'), sb, strength);
+  gauges.append(g1, g2);
 
   const names = t.kind === 'sports_team' ? SECTIONS_TEAM : t.kind === 'field' ? SECTIONS_FIELD : {};
   const parts = el('div', 'sections');
-  for (const [key, label] of SECTIONS) {
+  SECTIONS.forEach(([key, label], i) => {
     const d = el('details', 'section');
-    d.append(el('summary', '', names[key] || label));
+    if (i === 0) d.open = true;
+    const sum = el('summary');
+    sum.append(el('span', 'num', String(i + 1).padStart(2, '0')), el('span', 'label', names[key] || label));
+    d.append(sum);
     const body = el('div', 'section-body');
     if (key === 'bull_bear') {
-      body.append(el('p', '', `Bull: ${en.bull_case}`), el('p', '', `Bear: ${en.bear_case}`));
+      const bull = el('p'); bull.append(el('span', 'label-inline', 'BULL'), en.bull_case);
+      const bear = el('p'); bear.append(el('span', 'label-inline', 'BEAR'), en.bear_case);
+      body.append(bull, bear);
     } else {
       body.append(el('p', '', en[key]));
       if (key === 'impact_stock' && en.if_you_hold && en.if_you_hold !== 'Not relevant') {
-        body.append(el('p', 'muted', en.if_you_hold));
+        body.append(el('p', '', en.if_you_hold));
       }
     }
     d.append(body);
     parts.append(d);
-  }
+  });
 
   const src = el('section', 'sources');
-  src.append(el('h2', 'h2', 'Sources'));
+  src.append(el('div', 'eyebrow', 'Sources'));
   for (const s of story.sources) {
-    const a = el('a', 'source-link', `${s.publisher || 'Source'}: ${s.title || s.url}`);
+    const a = el('a', 'source-link');
+    a.append(el('span', '', `${s.publisher || 'Source'}: ${s.title || s.url}`), el('span', '', '↗'));
     a.href = s.url;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     src.append(a);
   }
 
-  view.replaceChildren(meta, el('h1', 'story-title', story.headline.en), bottom, parts, src);
+  view.replaceChildren(meta, el('h1', 'story-title', story.headline.en), bottom, gauges, parts, src);
 }
 
 const id = params.get('id');
