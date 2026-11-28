@@ -10,9 +10,15 @@ $input.all().forEach((item, i) => {
   const fail = (why) => console.log('SKIPPED story', i, why);
   if (!g) return fail('no matching group');
 
+  const j = item.json;
+  if (j.error || !j.candidates) return fail('Gemini error: ' + JSON.stringify(j.error || j).slice(0, 300));
+  const cand = j.candidates[0] || {};
+  const parts = (cand.content && cand.content.parts) || [];
+  let text = parts.filter(p => !p.thought && p.text).map(p => p.text).join('').trim();
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   let s;
-  try { s = JSON.parse(item.json.candidates[0].content.parts[0].text); }
-  catch (e) { return fail('invalid JSON'); }
+  try { s = JSON.parse(text); }
+  catch (e) { return fail('invalid JSON (finishReason ' + cand.finishReason + '): ' + text.slice(0, 200)); }
 
   if (!s.headline || !s.headline.en || !s.headline.he) return fail('missing headline');
   for (const lang of ['en', 'he']) {
