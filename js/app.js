@@ -1,6 +1,7 @@
 // Milestone 3: first visit (pick topics -> default + notifications) and the section screen.
 // Preferences live in this browser only (localStorage). No signup.
 import { icon } from './icons.js';
+import { themeButton } from './theme.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -207,7 +208,15 @@ async function stockParts(t, quoteSlot, rangeSlot) {
   }
 }
 
+let CURRENT = null; // { prefs, slug } of the open section, for swipe
+function goTopic(prefs, s) {
+  history.replaceState(null, '', `/?topic=${s}`);
+  const run = () => section(prefs, s);
+  if (document.startViewTransition) document.startViewTransition(run); else run();
+}
+
 async function section(prefs, slug) {
+  CURRENT = { prefs, slug };
   nav.hidden = false;
   nav.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'home'));
   const t = topicBySlug(slug);
@@ -221,11 +230,7 @@ async function section(prefs, slug) {
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
-    b.addEventListener('click', () => {
-      if (s === slug) return;
-      history.replaceState(null, '', `/?topic=${s}`);
-      section(prefs, s);
-    });
+    b.addEventListener('click', () => { if (s !== slug) goTopic(prefs, s); });
     tabs.append(b);
   }
 
@@ -239,9 +244,16 @@ async function section(prefs, slug) {
   const rangeSlot = el('div');
 
   const body = el('div', 'section-list');
-  body.append(el('p', 'muted', 'Loading…'));
+  const skel = el('div', 'story-list');
+  skel.append(el('div', 'skel lead'), el('div', 'skel'), el('div', 'skel'));
+  body.append(skel);
   const head = header();
-  app.replaceChildren(head, tabs, eyebrow, titleRow, rangeSlot, body);
+  const chrome = el('div', 'chrome');
+  chrome.append(head, tabs);
+  const block = el('div', 'topic-block');
+  block.append(eyebrow, titleRow, rangeSlot);
+  app.replaceChildren(chrome, block, body);
+  window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   stockParts(t, quoteSlot, rangeSlot);
@@ -293,6 +305,22 @@ function alertBox(msg) {
   document.body.append(t);
   setTimeout(() => t.remove(), 2500);
 }
+
+document.getElementById('theme-slot').replaceWith(themeButton());
+
+// Swipe left / right on the section to move to the next / previous topic
+let touch = null;
+app.addEventListener('touchstart', e => { touch = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+app.addEventListener('touchend', e => {
+  if (!touch || !CURRENT || nav.hidden) return;
+  const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
+  touch = null;
+  if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
+  if (e.target.closest('.seg')) return; // the tabs row scrolls sideways itself
+  const list = CURRENT.prefs.topics, i = list.indexOf(CURRENT.slug);
+  const next = list[i + (dx < 0 ? 1 : -1)];
+  if (next) goTopic(CURRENT.prefs, next);
+}, { passive: true });
 
 async function start() {
   try {

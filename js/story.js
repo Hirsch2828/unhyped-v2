@@ -1,6 +1,15 @@
 // story.html?id=<uuid>  -> one story (Bottom line open, 7 sections collapsed, sources)
 // story.html?topic=tesla -> temporary list of a topic's stories (the real section screen comes in Milestone 3)
+import { themeButton } from './theme.js';
 const params = new URLSearchParams(location.search);
+document.getElementById('theme-slot').replaceWith(themeButton('glass-btn'));
+
+// reading progress bar in the topic color
+const bar = document.getElementById('progress');
+addEventListener('scroll', () => {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  bar.style.width = (max > 0 ? Math.min(100, (scrollY / max) * 100) : 0) + '%';
+}, { passive: true });
 const view = document.getElementById('view');
 const status = document.getElementById('status');
 
@@ -102,17 +111,39 @@ async function showStory(id) {
   });
 
   const src = el('section', 'sources');
-  src.append(el('div', 'eyebrow', 'Sources'));
+  const srcList = el('div', 'source-list');
+  src.append(el('div', 'eyebrow', 'Sources'), srcList);
   for (const s of story.sources) {
     const a = el('a', 'source-link');
     a.append(el('span', '', `${s.publisher || 'Source'}: ${s.title || s.url}`), el('span', '', '↗'));
     a.href = s.url;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
-    src.append(a);
+    srcList.append(a);
   }
 
-  view.replaceChildren(meta, el('h1', 'story-title', story.headline.en), bottom, gauges, parts, src);
+  const head = el('div', 'story-head');
+  head.append(meta, el('h1', 'story-title', story.headline.en));
+  view.replaceChildren(head, bottom, gauges, parts, src);
+  nextStory(story);
+}
+
+// "Up next": the next story in the same topic, so reading flows without going back
+async function nextStory(story) {
+  try {
+    const { stories } = await getJSON(`/api/stories?topic=${story.topics.slug}`);
+    const i = stories.findIndex(x => x.id === story.id);
+    const nxt = stories[i + 1] || (i > 0 ? stories[0] : null);
+    if (!nxt || nxt.id === story.id) return;
+    const wrap = el('section', 'next');
+    const a = el('a', 'story-card');
+    a.href = `story.html?id=${nxt.id}`;
+    const m = el('div', 'meta');
+    m.append(patch(nxt.label), el('span', 'time', timeAgo(nxt.updated_at)));
+    a.append(m, el('h3', 'card-title', nxt.headline.en), el('p', 'card-text clamp2', nxt.bottom_line || ''));
+    wrap.append(el('div', 'eyebrow', `Up next in ${story.topics.name_en}`), a);
+    view.append(wrap);
+  } catch (err) { console.warn('no next story', err.message); }
 }
 
 const id = params.get('id');

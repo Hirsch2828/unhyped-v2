@@ -9,14 +9,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <script>try{var t=localStorage.getItem("unhyped.theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#07080A" media="(prefers-color-scheme: dark)">
 </head>
 <body>
   <main class="app">
-    <header class="top">
-      <a class="back" id="back" href="/" aria-label="Back">←</a>
-      <span class="eyebrow" id="top-title">Story</span>
-      <span class="top-spacer"></span>
-    </header>
+    <div class="chrome">
+      <header class="top">
+        <a class="glass-btn" id="back" href="/" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+        <span class="eyebrow" id="top-title">Story</span>
+        <span id="theme-slot"></span>
+      </header>
+      <div class="progress"><i id="progress"></i></div>
+    </div>
     <p class="muted" id="status">Loading…</p>
     <div id="view"></div>
   </main>

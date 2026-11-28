@@ -9,16 +9,22 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <script>try{var t=localStorage.getItem("unhyped.theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <meta name="theme-color" content="#F2F1EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#07080A" media="(prefers-color-scheme: dark)">
 </head>
 <body>
   <main class="app" id="app">
     <p class="muted">Loading…</p>
   </main>
-  <nav class="bottom-nav" id="nav" hidden>
-    <a href="/" data-tab="home">Home</a>
-    <a href="/?setup=1" data-tab="topics">Topics</a>
-    <a href="#" data-tab="saved" id="nav-saved">Saved</a>
-  </nav>
+  <div class="dock" id="nav" hidden>
+    <nav class="bottom-nav" aria-label="Main">
+      <a href="/" data-tab="home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z"/></svg>Home</a>
+      <a href="/?setup=1" data-tab="topics"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>Topics</a>
+      <a href="#" data-tab="saved" id="nav-saved"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Saved</a>
+    </nav>
+    <span id="theme-slot"></span>
+  </div>
   <script src="js/app.js" type="module"></script>
 </body>
 </html>
