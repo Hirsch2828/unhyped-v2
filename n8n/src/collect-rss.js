@@ -49,7 +49,7 @@ for (const feedUrl of (topic.feeds || [])) {
   for (const b of blocks) {
     const url = linkOf(b);
     const rawTitle = cleanText(tag(b, 'title'));
-    const publisher = cleanText(tag(b, 'source')) || new URL(feedUrl).hostname.replace(/^www\./, '');
+    const publisher = cleanText(tag(b, 'source')) || (String(feedUrl).match(/^https?:\/\/(?:www\.)?([^\/?#]+)/i) || [])[1] || 'source';
     const title = rawTitle.replace(/\s+-\s+[^-]+$/, '').trim(); // Google News adds " - Publisher"
     const summary = cleanText(tag(b, 'description') || tag(b, 'summary') || tag(b, 'content')).slice(0, 400);
     const dateStr = cleanText(tag(b, 'pubDate') || tag(b, 'published') || tag(b, 'updated') || tag(b, 'dc:date'));
@@ -75,18 +75,18 @@ articles.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || '
 const batch = articles.slice(0, Number(cfg.max_articles) || 30).map((a, i) => ({ id: i + 1, ...a }));
 
 const system = `You sort fresh news articles about ${topic.name_en} for Unhyped, a calm news app.
-Input: NEW articles (id, title, summary, publisher, published) and EXISTING stories from the last 48 hours (id, headline).
+Input: NEW articles (id, title, summary, publisher, published) and EXISTING stories from the last 48 hours (id, headline, bottom_line).
 Tasks:
 1. Drop articles that are not directly about ${topic.name_en}: general market wrap-ups, passing mentions, listicles, ads.
 2. Put articles about the same event in one group. One event = one group.
-3. If a group is about the same event as an EXISTING story, set story_id to that story id. Otherwise story_id = null.
-4. Score importance 1-10 for someone who follows ${topic.name_en}: 9-10 major official news (earnings, recall, CEO change, big deal); 6-8 meaningful news; 3-5 minor news; 1-2 opinion or noise.
+3. Check every group against the EXISTING stories first. If it is the same event, the same announcement, the same product/feature release, or a follow-up on it (new detail, new angle, different numbers in the headline), set story_id to that story id. When unsure, attach it. A new story is only for a genuinely different event. Otherwise story_id = null.
+4. Score importance 1-10 for someone who follows ${topic.name_en} as an investor or fan: 9-10 major official news (earnings, recall, CEO change, big deal, production stop); 6-8 meaningful news (new product or feature launch, regulator decision, lawsuit, big expansion); 3-5 minor news; 1-2 noise: single owner experiences, viral videos, reviews and comparisons, how-to, price talk without news, opinion.
 Return JSON only: {"groups":[{"story_id":null,"importance":7,"article_ids":[1,4]}]}
 If nothing is relevant return {"groups":[]}.`;
 
 const input = {
   new_articles: batch.map(a => ({ id: a.id, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at })),
-  existing_stories: recent.map(s => ({ id: s.id, headline: (s.headline && s.headline.en) || '' })),
+  existing_stories: recent.map(s => ({ id: s.id, headline: (s.headline && s.headline.en) || '', bottom_line: (s.sections && s.sections.en && s.sections.en.bottom_line) || '' })),
 };
 
 return [{ json: {

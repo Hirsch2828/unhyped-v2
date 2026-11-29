@@ -37,7 +37,7 @@ nodes = [
         {"id": "3", "name": "write_model", "value": "gemini-3.5-flash", "type": "string"},
         {"id": "4", "name": "hours_back", "value": 6, "type": "number"},
         {"id": "5", "name": "max_articles", "value": 30, "type": "number"},
-        {"id": "6", "name": "min_importance", "value": 3, "type": "number"}]}, "options": {}},
+        {"id": "6", "name": "min_importance", "value": 5, "type": "number"}]}, "options": {}},
      "name": "Config", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [220, 100]},
     sb("Get topic", [440, 100], "GET", "=" + SB + "/topics?slug=eq.{{ $json.topic_slug }}&active=eq.true&select=*"),
     sb("Update last_run_at", [660, 300], "PATCH", "=" + SB + "/topics?id=eq.{{ $json.id }}",

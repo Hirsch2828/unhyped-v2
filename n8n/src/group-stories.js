@@ -14,7 +14,7 @@ try {
 const byId = new Map(ctx.articles.map(a => [a.id, a]));
 const recentById = new Map(ctx.recent.map(s => [s.id, s]));
 const topic = ctx.topic;
-const minImportance = Number(cfg.min_importance) || 3;
+const minImportance = Number(cfg.min_importance) || 5;
 
 const system = `You write short, calm story briefs for Unhyped, a news app for young investors and fans.
 Topic: ${topic.name_en} (type: ${topic.kind}).
