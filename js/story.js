@@ -82,7 +82,7 @@ async function showStory(id) {
     if (i < (story.sentiment_strength || 1)) seg.style.background = color;
     strength.append(seg);
   }
-  strength.setAttribute('aria-label', `Intensity ${story.sentiment_strength || 1} of 3`);
+  strength.setAttribute('aria-label', T(`Intensity ${story.sentiment_strength || 1} of 3`, `עוצמה ${story.sentiment_strength || 1} מתוך 3`));
   g2.append(el('span', 'eyebrow', T('Sentiment', 'סנטימנט')), sb, strength);
   gauges.append(g1, g2);
 
@@ -209,12 +209,13 @@ async function nextStory(story) {
     const m = el('div', 'meta');
     m.append(patch(nxt.label), el('span', 'time', timeAgo(nxt.updated_at)));
     a.append(m, el('h3', 'card-title', pick(nxt.headline)), el('p', 'card-text clamp2', (HE && nxt.bottom_line_he) || nxt.bottom_line || ''));
-    wrap.append(el('div', 'eyebrow', T(`Up next in ${story.topics.name_en}`, `הבא ב${topicName(story.topics)}`)), a);
+    wrap.append(el('div', 'eyebrow', T(`Up next in ${topicName(story.topics)}`, `הבא ב${topicName(story.topics)}`)), a);
     view.append(wrap);
   } catch (err) { console.warn('no next story', err.message); }
 }
 
 if (signedIn()) pull();
+document.getElementById('back')?.setAttribute('aria-label', T('Back', 'חזרה'));
 const id = params.get('id');
 const topic = params.get('topic');
 if (!id) location.replace(topic ? `/?topic=${encodeURIComponent(topic)}` : '/');

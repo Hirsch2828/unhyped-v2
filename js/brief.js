@@ -55,7 +55,7 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
       const meta = el('div', 'brief-meta');
       meta.append(el('span', `patch patch-${st.label}`, LABELS[st.label] || st.label.toUpperCase()), el('span', 'brief-time', timeAgo(st.updated_at)));
       const meter = el('span', 'brief-meter');
-      meter.setAttribute('aria-label', `Importance ${st.importance} of 10`);
+      meter.setAttribute('aria-label', T(`Importance ${st.importance} of 10`, `חשיבות ${st.importance} מתוך 10`));
       for (let k = 0; k < 10; k++) meter.append(el('i', k < st.importance ? 'f' : ''));
       meta.append(meter);
       const n = el('div', 'brief-num', `${idx + 1}/${stories.length}`);
@@ -69,9 +69,9 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
       const check = el('div', 'brief-check');
       check.innerHTML = '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
       s.append(check, el('h2', 'brief-head', T('You’re caught up', 'אתם מעודכנים')),
-        el('p', 'brief-text', T(`${nStories(stories.length)} on ${topic.name_en}, in about ${Math.max(1, Math.round(stories.length * 7 / 60 * 2) / 2)} min.`, `${nStories(stories.length)} על ${topicName(topic)}, בערך ${Math.max(1, Math.round(stories.length * 7 / 60 * 2) / 2)} דקות.`)));
+        el('p', 'brief-text', T(`${nStories(stories.length)} on ${topicName(topic)}, in about ${Math.max(1, Math.round(stories.length * 7 / 60 * 2) / 2)} min.`, `${nStories(stories.length)} על ${topicName(topic)}, בערך ${Math.max(1, Math.round(stories.length * 7 / 60 * 2) / 2)} דקות.`)));
       if (next) {
-        const b = el('button', 'brief-go', T(`Next: ${next.name_en}`, `הבא: ${topicName(next)}`));
+        const b = el('button', 'brief-go', T(`Next: ${topicName(next)}`, `הבא: ${topicName(next)}`));
         b.type = 'button';
         b.addEventListener('click', e => { e.stopPropagation(); shut(); onNext && onNext(next.slug); });
         s.append(b);

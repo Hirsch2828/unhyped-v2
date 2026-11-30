@@ -12,6 +12,7 @@ import { signedIn, pull, accountBox, pendingToast } from './account.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
+nav.querySelector('nav')?.setAttribute('aria-label', T('Main', 'ניווט ראשי'));
 const PREFS = 'unhyped.prefs';      // { topics: [slug], default: slug, notify: 'off'|'important'|'all' }
 const VISITS = 'unhyped.visits';    // { slug: iso time of last visit }
 const MAX = 10;
@@ -44,7 +45,7 @@ function header(center) {
 }
 function bars(n) {
   const w = el('span', 'imp');
-  w.setAttribute('aria-label', `Importance ${n} of 10`);
+  w.setAttribute('aria-label', T(`Importance ${n} of 10`, `חשיבות ${n} מתוך 10`));
   for (let i = 0; i < 10; i++) w.append(el('i', i < n ? 'f' : ''));
   return w;
 }
@@ -70,7 +71,7 @@ function pickTopics(prefs) {
   const go = el('button', 'btn-primary', T('Continue →', 'המשך ←'));
 
   function refresh() {
-    count.textContent = `${chosen.size} / ${MAX} selected`;
+    count.textContent = T(`${chosen.size} / ${MAX} selected`, `נבחרו ${chosen.size} מתוך ${MAX}`);
     go.disabled = chosen.size === 0;
     for (const li of list.children) {
       const on = chosen.has(li.dataset.slug);
@@ -86,7 +87,7 @@ function pickTopics(prefs) {
     li.setAttribute('role', 'checkbox');
     li.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
     li.innerHTML = `<span class="pick-icon">${icon(t.slug)}</span><span class="pick-name"></span><span class="box" aria-hidden="true"></span>`;
-    li.querySelector('.pick-name').textContent = t.name_en;
+    li.querySelector('.pick-name').textContent = topicName(t);
     const toggle = () => {
       if (chosen.has(t.slug)) chosen.delete(t.slug);
       else if (chosen.size < MAX) chosen.add(t.slug);
@@ -316,7 +317,7 @@ async function stockParts(t, quoteSlot, rangeSlot) {
     const mark = el('u'); mark.style.left = pos + '%';
     bar.append(fill, mark);
     const labels = el('div', 'range-labels');
-    labels.append(el('span', '', `L ${q.low.toFixed(2)}`), el('span', '', `${q.symbol} · DAY RANGE · 15 MIN DELAY`), el('span', '', `H ${q.high.toFixed(2)}`));
+    labels.append(el('span', '', `L ${q.low.toFixed(2)}`), el('span', '', T(`${q.symbol} · DAY RANGE · 15 MIN DELAY`, `${q.symbol} · טווח יומי · באיחור 15 דק׳`)), el('span', '', `H ${q.high.toFixed(2)}`));
     range.append(bar, labels);
     rangeSlot.replaceWith(range);
   }
