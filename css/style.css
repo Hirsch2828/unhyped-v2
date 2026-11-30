@@ -475,3 +475,10 @@ html.brief-open, html.brief-open body { overflow: hidden; }
 .chart, .price, .change, .range { direction: ltr; }
 .swipe-under { direction: ltr; }
 .island-pill { direction: inherit; }
+
+.email-box { margin: 12px 0 0; }
+.email-box[hidden], .muted[hidden] { display: none; }
+html, body { overflow-x: clip; }
+.search input:focus-visible { outline: none; }
+.search:focus-within { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; }
+.email-box + .muted { margin-top: 10px; }

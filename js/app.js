@@ -136,19 +136,42 @@ function setupFeed(prefs) {
   }
   const g1 = group('default', T('Default topic', 'נושא ראשי'),
     prefs.topics.map(s => [s, topicName(topicBySlug(s)), s]), def, v => { def = v; });
-  const g2 = group('notify', T('Notifications', 'התראות'),
-    [['off', T('Off', 'כבוי')], ['important', T('Important only', 'רק חשוב')], ['all', T('All new stories', 'כל כתבה חדשה')]], notify, v => { notify = v; });
-  const note = el('p', 'muted small', T('We’ll email you only when it really matters.', 'נשלח מייל רק כשזה באמת חשוב.'));
+  const emailBox = el('label', 'search email-box');
+  const email = el('input');
+  email.type = 'email'; email.autocomplete = 'email'; email.inputMode = 'email';
+  email.placeholder = T('Your email for alerts', 'המייל שלכם להתראות');
+  email.setAttribute('aria-label', email.placeholder);
+  email.value = prefs.email || '';
+  emailBox.append(email);
+  const showEmail = () => { emailBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
+  const g2 = group('notify', T('Email alerts', 'התראות במייל'),
+    [['off', T('Off', 'כבוי')], ['important', T('Only big news (8+)', 'רק חדשות גדולות (8+)')], ['all', T('Every new story', 'כל כתבה חדשה')]], notify, v => { notify = v; showEmail(); });
+  const note = el('p', 'muted small', T('One short email, only when it matters. Unsubscribe anytime.', 'מייל קצר, רק כשזה חשוב. אפשר להסיר בכל רגע.'));
+  showEmail();
 
   const go = el('button', 'btn-primary', T('Open Unhyped →', 'לפתיחת Unhyped ←'));
-  go.addEventListener('click', () => {
-    const p = { topics: prefs.topics, default: def, notify };
+  go.addEventListener('click', async () => {
+    const mail = email.value.trim();
+    if (notify !== 'off' && mail) {
+      if (!email.checkValidity()) { email.focus(); return; }
+      go.disabled = true;
+      try {
+        const r = await fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: mail, topics: prefs.topics, level: notify, lang: HE ? 'he' : 'en' }) });
+        if (!r.ok) throw new Error((await r.json()).error);
+      } catch (err) {
+        go.disabled = false;
+        note.textContent = err.message || T('Could not save the email. Try again.', 'לא הצלחנו לשמור את המייל. נסו שוב.');
+        return;
+      }
+    }
+    const p = { topics: prefs.topics, default: def, notify, email: notify !== 'off' ? mail : '' };
     store.set(PREFS, p);
     history.replaceState(null, '', `/?topic=${def}`);
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, note, go);
+  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, emailBox, note, go);
 }
 
 // ---------- screen 3: section ----------
