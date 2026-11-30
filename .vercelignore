@@ -1,0 +1,6 @@
+engine/
+.github/
+n8n/
+supabase/
+prompts/
+ai-tests.md

@@ -1,0 +1,270 @@
+// The hourly story engine (replaces the n8n workflow). Runs on GitHub Actions every hour.
+// Same steps and prompts as the n8n version:
+//   topics -> RSS (keyword filter, drop known/duplicate articles) -> Flash-Lite groups + scores
+//   -> Flash writes each story in English and Hebrew -> checks -> save -> last_run_at.
+// A topic with nothing new never calls Gemini. A bad AI answer is skipped and logged, never saved.
+//
+// Needs env: SUPABASE_URL, SUPABASE_SECRET_KEY, GEMINI_API_KEY. Optional: DRY_RUN=1 (no AI writes, no saves),
+// ONLY=<topic slug>, SITE_URL + ALERTS_SECRET (then it asks the site to send email alerts at the end).
+import { createClient } from '@supabase/supabase-js';
+
+const CFG = { filter_model: 'gemini-3.1-flash-lite', write_model: 'gemini-3.5-flash', hours_back: 6, max_articles: 30, min_importance: 5 };
+const DRY = process.env.DRY_RUN === '1';
+const ONLY = process.env.ONLY || '';
+const missing = ['SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'GEMINI_API_KEY'].filter(k => !process.env[k]);
+if (missing.length) { console.log(`Not set up yet, missing: ${missing.join(', ')}. Add them in GitHub > Settings > Secrets and variables > Actions.`); process.exit(0); }
+const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const log = (...a) => console.log(...a);
+
+// ---------- Gemini: retry up to 5 times, 5s apart; wait 4s between calls (same as n8n) ----------
+let lastCall = 0;
+async function gemini(model, request) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const wait = lastCall + 4000 - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastCall = Date.now();
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify(request),
+        signal: AbortSignal.timeout(300000),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return j;
+      log(`  gemini ${model} attempt ${attempt}: HTTP ${r.status} ${JSON.stringify(j.error || {}).slice(0, 160)}`);
+      if (r.status < 500 && r.status !== 429) return { error: j.error || { status: r.status } };
+    } catch (e) {
+      log(`  gemini ${model} attempt ${attempt}: ${String(e.message || e).slice(0, 160)}`);
+    }
+    await sleep(5000);
+  }
+  return { error: 'gave up after 5 tries' };
+}
+const answerText = (j) => ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
+  .filter(p => !p.thought && p.text).map(p => p.text).join('').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+
+// ---------- RSS ----------
+function cleanText(s) {
+  if (!s) return '';
+  return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;|&#039;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function tag(block, name) {
+  const m = block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i'));
+  return m ? m[1] : '';
+}
+function linkOf(block) {
+  const text = cleanText(tag(block, 'link'));
+  if (text) return text;
+  const m = block.match(/<link[^>]*href="([^"]+)"/i);
+  return m ? m[1] : '';
+}
+
+async function collect(topic, recent) {
+  const since = Date.now() - CFG.hours_back * 3600e3;
+  const keywords = (topic.keywords || []).map(k => k.toLowerCase());
+  const knownUrls = new Set();
+  for (const s of recent) for (const src of (s.sources || [])) knownUrls.add(src.url);
+  const articles = [], seenTitles = new Set(), report = [];
+
+  for (const feedUrl of (topic.feeds || [])) {
+    let xml = '';
+    try {
+      const r = await fetch(feedUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; UnhypedBot/1.0)' }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      xml = await r.text();
+    } catch (e) { report.push({ feed: feedUrl.slice(0, 70), ok: false, error: String(e.message || e).slice(0, 80) }); continue; }
+    const blocks = xml.match(/<(item|entry)[\s>][\s\S]*?<\/(item|entry)>/gi) || [];
+    let kept = 0;
+    for (const b of blocks) {
+      const url = linkOf(b);
+      const rawTitle = cleanText(tag(b, 'title'));
+      const publisher = cleanText(tag(b, 'source')) || (feedUrl.match(/^https?:\/\/(?:www\.)?([^\/?#]+)/i) || [])[1] || 'source';
+      const title = rawTitle.replace(/\s+-\s+[^-]+$/, '').trim(); // Google News adds " - Publisher"
+      const summary = cleanText(tag(b, 'description') || tag(b, 'summary') || tag(b, 'content')).slice(0, 400);
+      const time = Date.parse(cleanText(tag(b, 'pubDate') || tag(b, 'published') || tag(b, 'updated') || tag(b, 'dc:date')));
+      if (!url || !title) continue;
+      if (!isNaN(time) && time < since) continue;
+      const hay = (title + ' ' + summary).toLowerCase();
+      if (keywords.length && !keywords.some(k => hay.includes(k))) continue;
+      if (knownUrls.has(url)) continue;
+      const key = title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (seenTitles.has(key)) continue;
+      seenTitles.add(key);
+      articles.push({ url, title, summary, publisher, published_at: isNaN(time) ? null : new Date(time).toISOString() });
+      kept++;
+    }
+    report.push({ feed: feedUrl.slice(0, 70), ok: true, items: blocks.length, kept });
+  }
+  log(`  feeds ${JSON.stringify(report)}`);
+  articles.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
+  return articles.slice(0, CFG.max_articles).map((a, i) => ({ id: i + 1, ...a }));
+}
+
+// ---------- prompts (same text as the n8n workflow) ----------
+const filterSystem = (topic) => `You sort fresh news articles about ${topic.name_en} for Unhyped, a calm news app.
+  Input: NEW articles (id, title, summary, publisher, published) and EXISTING stories from the last 48 hours (id, headline, bottom_line).
+  Tasks:
+  1. Drop articles that are not directly about ${topic.name_en}: general market wrap-ups, passing mentions, listicles, ads.
+  2. Put articles about the same event in one group. One event = one group.
+  3. Check every group against the EXISTING stories first. If it is the same event, the same announcement, the same product/feature release, or a follow-up on it (new detail, new angle, different numbers in the headline), set story_id to that story id. When unsure, attach it. A new story is only for a genuinely different event. Otherwise story_id = null.
+  4. Score importance 1-10 for someone who follows ${topic.name_en} as an investor or fan: 9-10 major official news (earnings, recall, CEO change, big deal, production stop); 6-8 meaningful news (new product or feature launch, regulator decision, lawsuit, big expansion); 3-5 minor news; 1-2 noise: single owner experiences, viral videos, reviews and comparisons, how-to, price talk without news, opinion.
+  Return JSON only: {"groups":[{"story_id":null,"importance":7,"article_ids":[1,4]}]}
+  If nothing is relevant return {"groups":[]}.`;
+
+const writerSystem = (topic) => `You write short, calm story briefs for Unhyped, a news app for young investors and fans.
+Topic: ${topic.name_en} (type: ${topic.kind}).
+
+Hard rules:
+1. Use only facts from the provided articles. Every claim must cite a source URL from the input.
+2. If there is no information for a section, write exactly "Not enough information" in the "en" object, and exactly "אין מספיק מידע" in the "he" object. Never put Hebrew in "en". Never invent analyst opinions, numbers, prices or quotes.
+3. Never say buy, sell or hold. Label: "official" = the company/club/body itself or an official filing confirms it. "report" = credible media report, not confirmed officially. "rumor" = a single non-official source, or unconfirmed claims.
+
+Style: plain English, short sentences, no hype, no clickbait, no emojis. 1-3 sentences per section.
+Write every text field twice: "en" in English and "he" in natural, simple Hebrew with the same meaning.
+
+Sections:
+- bottom_line: the one thing to know.
+- what_happened
+- why_it_matters
+- impact_company: effect on the company (sports_team: on the team; field: on the field).
+- impact_stock: possible effect on the share price, no advice (sports_team: league table and season; field: "Not relevant" unless a listed company is central).
+- if_you_hold: one general sentence starting "If you hold the stock," / "אם אתה מחזיק במניה,". No advice. Non-company topics: "Not relevant".
+- sentiment_note: tone of the coverage and why.
+- bull_case: strongest argument for the positive side.
+- bear_case: strongest argument for the negative side.
+- analysts: what analysts said in the articles, else "Not enough information".
+
+If an EXISTING story is given, update it with the new articles and keep facts that are still true.
+Return JSON only, in this shape:
+{"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_happened":"","why_it_matters":"","impact_company":"","impact_stock":"","if_you_hold":"","sentiment_note":"","bull_case":"","bear_case":"","analysts":""},"he":{"same 10 keys":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","source_url":""}]}`;
+
+// Backup dedupe: join an existing story when the headlines share most of their important words.
+function closestStory(topic, recent, arts) {
+  const STOP = new Set(['about', 'after', 'again', 'amid', 'with', 'from', 'into', 'over', 'that', 'this', 'than', 'their', 'they', 'will', 'would', 'could', 'says', 'said', 'report', 'reports', 'suggest', 'suggests', 'potential', 'new', 'talks'].concat(topic.name_en.toLowerCase().split(/\s+/)));
+  const words = (t) => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9$% ]+/g, ' ').split(/\s+/).map(w => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)).filter(w => w.length > 3 && !STOP.has(w)));
+  const mine = words(arts.map(a => a.title).join(' '));
+  let best = null, bestScore = 0;
+  for (const st of recent) {
+    const theirs = words(st.headline && st.headline.en);
+    if (theirs.size < 2) continue;
+    let common = 0;
+    for (const w of theirs) if (mine.has(w)) common++;
+    const score = common / theirs.size;
+    if (common >= 2 && score > bestScore) { best = st; bestScore = score; }
+  }
+  return bestScore >= 0.6 ? best : null;
+}
+
+// ---------- checks (same as n8n "Validate & build row") ----------
+const KEYS = ['bottom_line', 'what_happened', 'why_it_matters', 'impact_company', 'impact_stock', 'if_you_hold', 'sentiment_note', 'bull_case', 'bear_case', 'analysts'];
+function validate(j, g) {
+  if (j.error || !j.candidates) return { why: 'Gemini error: ' + JSON.stringify(j.error || j).slice(0, 200) };
+  const text = answerText(j);
+  let s;
+  try { s = JSON.parse(text); } catch { return { why: 'invalid JSON: ' + text.slice(0, 160) }; }
+  if (!s.headline || !s.headline.en || !s.headline.he) return { why: 'missing headline' };
+  for (const lang of ['en', 'he']) {
+    const sec = s.sections && s.sections[lang];
+    if (!sec) return { why: 'missing sections.' + lang };
+    for (const k of KEYS) if (typeof sec[k] !== 'string' || !sec[k].trim()) return { why: `missing ${lang}.${k}` };
+  }
+  for (const k of KEYS) if (s.sections.en[k] === 'אין מספיק מידע') s.sections.en[k] = 'Not enough information';
+  if (!['official', 'report', 'rumor'].includes(s.label)) return { why: 'bad label' };
+  if (!['positive', 'negative', 'neutral'].includes(s.sentiment)) return { why: 'bad sentiment' };
+  const strength = Math.round(Number(s.sentiment_strength));
+  if (!(strength >= 1 && strength <= 3)) return { why: 'bad sentiment_strength' };
+  const allowed = new Set(g.articles.map(a => a.url));
+  const claims = Array.isArray(s.claims) ? s.claims : [];
+  if (!claims.length) return { why: 'no claims' };
+  if (claims.some(c => !allowed.has(c.source_url))) return { why: 'claim cites a URL that was not in the input' };
+  return { s, strength, claims };
+}
+
+// ---------- one topic ----------
+async function runTopic(topic, stats) {
+  log(`\n# ${topic.slug}`);
+  const since48 = new Date(Date.now() - 48 * 3600e3).toISOString();
+  const { data: recent, error } = await sb.from('stories').select('id, topic_id, headline, sections, sources, edited_by_admin')
+    .eq('topic_id', topic.id).gte('created_at', since48);
+  if (error) throw error;
+  const articles = await collect(topic, recent);
+  if (!DRY) await sb.from('topics').update({ last_run_at: new Date().toISOString() }).eq('id', topic.id);
+  if (!articles.length) { log('  nothing new, no AI call'); return; }
+  stats.articles += articles.length;
+
+  const fj = await gemini(CFG.filter_model, {
+    systemInstruction: { parts: [{ text: filterSystem(topic) }] },
+    contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+      new_articles: articles.map(a => ({ id: a.id, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at })),
+      existing_stories: recent.map(s => ({ id: s.id, headline: (s.headline && s.headline.en) || '', bottom_line: (s.sections && s.sections.en && s.sections.en.bottom_line) || '' })),
+    }) }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+  });
+  stats.ai_calls++;
+  let parsed;
+  try { parsed = JSON.parse(answerText(fj)); } catch { log('  SKIPPED topic: filter answer unreadable'); return; }
+
+  const byId = new Map(articles.map(a => [a.id, a]));
+  const recentById = new Map(recent.map(s => [s.id, s]));
+  for (const grp of (parsed.groups || [])) {
+    const arts = (grp.article_ids || []).map(id => byId.get(id)).filter(Boolean);
+    if (!arts.length) continue;
+    const importance = Math.max(1, Math.min(10, Math.round(Number(grp.importance) || 1)));
+    if (importance < CFG.min_importance) continue;
+    let existing = grp.story_id ? recentById.get(grp.story_id) : null;
+    if (!existing) { existing = closestStory(topic, recent, arts); if (existing) log(`  joined by headline match: ${existing.headline && existing.headline.en}`); }
+    const g = { articles: arts, importance, existing };
+    log(`  group: importance ${importance}, ${arts.length} article(s), ${existing ? 'update' : 'new'}: ${arts[0].title.slice(0, 80)}`);
+    if (DRY) continue;
+
+    const wj = await gemini(CFG.write_model, {
+      systemInstruction: { parts: [{ text: writerSystem(topic) }] },
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+        articles: arts.map(a => ({ url: a.url, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at })),
+        existing_story: existing ? { headline: existing.headline, sections: existing.sections } : null,
+      }) }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
+    });
+    stats.ai_calls++;
+    const v = validate(wj, g);
+    if (v.why) { log(`  SKIPPED story: ${v.why}`); stats.skipped++; continue; }
+
+    const now = new Date().toISOString();
+    const merged = [...(existing ? existing.sources || [] : [])];
+    for (const a of arts) if (!merged.some(m => m.url === a.url)) merged.push({ url: a.url, title: a.title, publisher: a.publisher, published_at: a.published_at });
+    let res;
+    if (existing && existing.edited_by_admin) {
+      res = await sb.from('stories').update({ sources: merged, updated_at: now }).eq('id', existing.id); // admin text stays
+    } else {
+      const body = { headline: v.s.headline, sections: { en: v.s.sections.en, he: v.s.sections.he, claims: v.claims }, label: v.s.label,
+        sentiment: v.s.sentiment, sentiment_strength: v.strength, importance, sources: merged, updated_at: now };
+      res = existing ? await sb.from('stories').update(body).eq('id', existing.id) : await sb.from('stories').insert({ ...body, topic_id: topic.id });
+    }
+    if (res.error) { log(`  SAVE FAILED: ${res.error.message}`); stats.skipped++; continue; }
+    existing ? stats.updated++ : stats.created++;
+    log(`  saved (${existing ? 'updated' : 'new'}): ${v.s.headline.en}`);
+  }
+}
+
+// ---------- main ----------
+const stats = { topics: 0, articles: 0, ai_calls: 0, created: 0, updated: 0, skipped: 0 };
+const { data: topics, error } = await sb.from('topics').select('*').eq('active', true).order('sort_order');
+if (error) { console.error(error); process.exit(1); }
+log(`Unhyped hourly run ${new Date().toISOString()}${DRY ? ' (DRY RUN: no writing, no saving)' : ''}`);
+for (const t of topics.filter(t => (t.feeds || []).length && (!ONLY || t.slug === ONLY))) {
+  stats.topics++;
+  try { await runTopic(t, stats); } catch (e) { log(`  TOPIC FAILED: ${String(e.message || e).slice(0, 200)}`); }
+}
+log(`\nDone: ${JSON.stringify(stats)}`);
+
+if (!DRY && process.env.SITE_URL && process.env.ALERTS_SECRET && stats.created + stats.updated > 0) {
+  try {
+    const r = await fetch(`${process.env.SITE_URL}/api/alerts`, { method: 'POST', headers: { 'x-alerts-secret': process.env.ALERTS_SECRET } });
+    log(`alerts: ${r.status} ${(await r.text()).slice(0, 120)}`);
+  } catch (e) { log(`alerts failed: ${e.message}`); }
+}

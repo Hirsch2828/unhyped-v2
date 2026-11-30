@@ -1,0 +1,45 @@
+name: Hourly story update
+
+# Every hour at :07 (GitHub can start a few minutes late when busy). Also runnable by hand from the Actions tab.
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: read feeds and group, but do not write or save stories'
+        type: boolean
+        default: true
+      only:
+        description: 'Only this topic slug (empty = all topics)'
+        type: string
+        default: ''
+
+concurrency:
+  group: hourly-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    # The schedule only runs once the repo variable HOURLY_ON is "true" (the switch from n8n). By hand it always runs.
+    if: github.event_name == 'workflow_dispatch' || vars.HOURLY_ON == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --omit=dev
+      - run: node engine/hourly.mjs
+        env:
+          SUPABASE_URL: https://jkmsxmqlixegztkuefix.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ALERTS_SECRET: ${{ secrets.ALERTS_SECRET }}
+          SITE_URL: https://unhyped-v2.vercel.app
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          ONLY: ${{ inputs.only }}
