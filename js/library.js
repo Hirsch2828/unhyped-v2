@@ -1,4 +1,4 @@
-// Saved stories and read state. Lives in this browser only (no signup needed).
+// Saved stories and read state. Lives in this browser; js/account.js copies it to the account when signed in.
 const SAVED = 'unhyped.saved';   // [{ id, slug, headline, bottom_line, label, importance, updated_at, saved_at }]
 const READ = 'unhyped.read';     // { id: true }, last 300
 
@@ -10,9 +10,11 @@ export const isSaved = (id) => saved().some(s => s.id === id);
 export function toggleSave(story) {
   const list = saved();
   const i = list.findIndex(s => s.id === story.id);
-  if (i >= 0) { list.splice(i, 1); set(SAVED, list); return false; }
+  if (i >= 0) { list.splice(i, 1); set(SAVED, list); dispatchEvent(new Event('unhyped:sync')); return false; }
   list.unshift({ ...story, saved_at: new Date().toISOString() });
   set(SAVED, list.slice(0, 200));
+  dispatchEvent(new Event('unhyped:sync'));
+  dispatchEvent(new Event('unhyped:saved'));
   return true;
 }
 
