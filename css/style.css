@@ -302,16 +302,9 @@ a:focus-visible, button:focus-visible, summary:focus-visible, .pick:focus-visibl
 .mood-negative { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
 .mood-negative::before { background: var(--down); }
 
-/* ---------- v4: depth ---------- */
+/* ---------- v4: depth (phones: cards settle in as you scroll) ---------- */
 .story-list { perspective: 900px; }
 .story-card { position: relative; transform-style: preserve-3d; }
-.story-card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; z-index: 1;
-  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), rgba(255,255,255,0.22), transparent 60%);
-  transition: opacity 0.3s var(--ease); mix-blend-mode: soft-light; }
-.story-card.tilt { transform: rotateX(var(--rx)) rotateY(var(--ry)) translateZ(6px);
-  box-shadow: 0 1px 2px rgba(0,0,0,0.05), 0 28px 48px -24px rgba(0,0,0,0.35); transition: transform 0.12s linear, box-shadow 0.3s var(--ease); }
-.story-card.tilt::before { opacity: 1; }
-.story-card.lead .card-title, .story-card.lead .meta { transform: translateZ(18px); }
 /* phones: cards settle into place as they scroll in */
 @supports (animation-timeline: view()) {
   .story-list > .story-card:not(.lead) { animation: settle linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }

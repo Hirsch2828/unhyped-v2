@@ -1,5 +1,5 @@
 import { T, LABELS } from './i18n.js';
-// Design v4 effects: Dynamic Island, depth tilt, mood sky. Plain DOM, no libraries.
+// Design v4 effects: Dynamic Island and mood sky. Plain DOM, no libraries.
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function el(tag, cls, text) {
@@ -57,26 +57,6 @@ export function island({ updated, top, timeAgo }) {
     setTimeout(() => { set(true); setTimeout(() => { if (!isl.matches(':hover')) set(false); }, 3200); }, 700);
   }
   return wrap;
-}
-
-// ---------- Depth: cards tilt toward the pointer and catch a moving light ----------
-export function depth(root) {
-  if (reduce || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  root.addEventListener('pointermove', e => {
-    const c = e.target.closest('.story-card');
-    if (!c) return;
-    const r = c.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    c.style.setProperty('--rx', `${(0.5 - y) * 5}deg`);
-    c.style.setProperty('--ry', `${(x - 0.5) * 6}deg`);
-    c.style.setProperty('--mx', `${x * 100}%`);
-    c.style.setProperty('--my', `${y * 100}%`);
-    c.classList.add('tilt');
-  });
-  root.addEventListener('pointerout', e => {
-    const c = e.target.closest('.story-card');
-    if (c && !c.contains(e.relatedTarget)) c.classList.remove('tilt');
-  });
 }
 
 // ---------- Mood sky: background follows the tone of today's coverage ----------

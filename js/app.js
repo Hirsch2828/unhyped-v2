@@ -2,7 +2,7 @@
 // Preferences live in this browser only (localStorage). No signup.
 import { icon } from './icons.js';
 import { themeButton } from './theme.js';
-import { island, depth, mood } from './fx.js';
+import { island, mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
 import { saved, isSaved, isRead } from './library.js';
 import { priceChart } from './chart.js';
@@ -407,7 +407,6 @@ function savedScreen() {
 // ---------- start ----------
 
 document.getElementById('theme-slot').replaceWith(themeButton());
-depth(app);
 function toast(msg) {
   document.querySelector('.toast')?.remove();
   const t = el('div', 'toast', msg);
