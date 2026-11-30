@@ -476,3 +476,40 @@ html, body { overflow-x: clip; }
 .search:focus-within { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; }
 .email-box + .muted { margin-top: 10px; }
 [dir="rtl"] .gauge:first-child b { direction: ltr; text-align: right; }
+
+/* ---------- M5: account sheet + account box ---------- */
+html.sheet-open { overflow: hidden; }
+.sheet-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(0, 0, 0, 0); transition: background 0.3s var(--ease); }
+.sheet-wrap.in { background: rgba(0, 0, 0, 0.38); }
+.sheet { width: 100%; max-width: 480px; box-sizing: border-box; display: grid; gap: 10px; background: var(--surface); color: var(--ink);
+  border-radius: 28px 28px 0 0; padding: 10px 20px calc(20px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px -12px rgba(0,0,0,0.35);
+  transform: translateY(100%); transition: transform 0.36s var(--ease); }
+.sheet-wrap.in .sheet { transform: none; }
+.sheet-grab { justify-self: center; width: 40px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 18%, transparent); margin-bottom: 8px; }
+.sheet-title { margin: 0; font-size: 24px; line-height: 30px; letter-spacing: -0.5px; font-weight: 800; }
+.sheet-sub { margin: 0 0 6px; color: var(--ink2); font-size: 15px; line-height: 22px; }
+.sheet-input { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+  min-height: 52px; padding: 0 16px; width: 100%; box-sizing: border-box; }
+html[dir="rtl"] .sheet-input { text-align: right; }
+.sheet-input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.sheet-err { margin: 0; min-height: 20px; color: #E5484D; font-size: 14px; line-height: 20px; }
+.sheet .btn-primary { margin-top: 0; }
+.sheet .btn-primary:disabled { opacity: 0.6; }
+.sheet-link { background: none; border: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); min-height: 44px; cursor: pointer; }
+.sheet-link.quiet { color: var(--ink2); font-weight: 500; min-height: 36px; }
+.sheet-fine { margin: 0; text-align: center; color: var(--ink3); font-size: 12px; line-height: 18px; }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-wrap { transition: none; } }
+
+.account { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 16px; padding: 14px 16px;
+  border-radius: 18px; background: var(--chip); }
+.account.on { flex-direction: column; align-items: stretch; }
+.account-txt { display: grid; gap: 2px; font-size: 14px; line-height: 20px; color: var(--ink2); min-width: 0; }
+.account-txt b { color: var(--ink); font-weight: 700; }
+.account-mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; }
+.account-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.account-btn { flex-shrink: 0; min-height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.account.on .account-btn { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 0.5px var(--glass-line); }
+.account.on .account-btn.danger { color: #E5484D; }
+.account-btn:disabled { opacity: 0.5; }

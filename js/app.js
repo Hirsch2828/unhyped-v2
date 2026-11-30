@@ -1,5 +1,5 @@
 // Milestone 3: first visit (pick topics -> default + notifications) and the section screen.
-// Preferences live in this browser only (localStorage). No signup.
+// Preferences live in this browser (localStorage); signed-in users also get them synced (js/account.js).
 import { icon } from './icons.js';
 import { themeButton } from './theme.js';
 import { island, mood } from './fx.js';
@@ -8,6 +8,7 @@ import { saved, isSaved, isRead } from './library.js';
 import { priceChart } from './chart.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
+import { signedIn, pull, accountBox, pendingToast } from './account.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -167,6 +168,7 @@ function setupFeed(prefs) {
     }
     const p = { topics: prefs.topics, default: def, notify, email: notify !== 'off' ? mail : '' };
     store.set(PREFS, p);
+    dispatchEvent(new Event('unhyped:sync'));
     history.replaceState(null, '', `/?topic=${def}`);
     section(p, def);
   });
@@ -388,8 +390,9 @@ function savedScreen() {
   chrome.append(header());
   const list = saved();
   const h = el('h1', '', T('Saved', 'שמורים'));
-  const sub = el('p', 'muted', list.length ? T(`${nStories(list.length)}, kept on this device`, `${nStories(list.length)}, שמורות במכשיר הזה`) : '');
-  const parts = [chrome, h, sub];
+  const where = signedIn() ? T('synced to your account', 'מסונכרנות לחשבון') : T('kept on this device', 'שמורות במכשיר הזה');
+  const sub = el('p', 'muted', list.length ? `${nStories(list.length)}, ${where}` : '');
+  const parts = [chrome, h, sub, accountBox()];
   if (list.length) {
     const l = el('div', 'story-list');
     for (const s of list) { const c = storyCard(s); c.style.setProperty('--accent', `var(--${s.slug}, var(--ink))`); l.append(c); }
@@ -443,6 +446,8 @@ async function start() {
     app.replaceChildren(header(), el('p', 'muted', T('Could not load topics. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));
     return;
   }
+  // signed in: bring the account's topics and saved stories first (never wait more than 2.5s)
+  if (signedIn()) await Promise.race([pull(), new Promise(r => setTimeout(r, 2500))]);
   const params = new URLSearchParams(location.search);
   let prefs = store.get(PREFS);
   if (prefs) prefs.topics = (prefs.topics || []).filter(s => topicBySlug(s));
@@ -453,4 +458,4 @@ async function start() {
   const slug = prefs.topics.includes(want) ? want : (prefs.topics.includes(prefs.default) ? prefs.default : prefs.topics[0]);
   section(prefs, slug);
 }
-start();
+start().then(() => { const m = pendingToast(); if (m) toast(m); });

@@ -2,6 +2,7 @@
 // story.html?topic=tesla -> temporary list of a topic's stories (the real section screen comes in Milestone 3)
 import { themeButton } from './theme.js';
 import { isSaved, toggleSave, markRead, tick } from './library.js';
+import { pull, signedIn } from './account.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, langButton } from './i18n.js';
 const params = new URLSearchParams(location.search);
 document.getElementById('theme-slot').replaceWith(themeButton('glass-btn'));
@@ -213,6 +214,7 @@ async function nextStory(story) {
   } catch (err) { console.warn('no next story', err.message); }
 }
 
+if (signedIn()) pull();
 const id = params.get('id');
 const topic = params.get('topic');
 if (!id) location.replace(topic ? `/?topic=${encodeURIComponent(topic)}` : '/');
