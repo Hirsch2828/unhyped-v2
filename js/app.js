@@ -5,6 +5,7 @@ import { themeButton } from './theme.js';
 import { island, depth, mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
 import { saved, isSaved, isRead } from './library.js';
+import { priceChart } from './chart.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -185,33 +186,44 @@ function storyCard(s, lead) {
   return a;
 }
 
-// Price next to the title, and a day-range bar (low .. high, marker = now). Hidden if no price service.
+// Price next to the title, and a live intraday chart under it (falls back to a day-range bar).
 async function stockParts(t, quoteSlot, rangeSlot) {
-  if (!t.ticker) return;
-  try {
-    const q = await getJSON(`/api/quote?symbol=${t.ticker}`);
-    if (!document.body.contains(quoteSlot)) return;
-    const up = q.change >= 0;
-    const sign = up ? '+' : '−';
+  if (!t.ticker) return null;
+  const [qr, cr] = await Promise.allSettled([getJSON(`/api/quote?symbol=${t.ticker}`), getJSON(`/api/chart?symbol=${t.ticker}`)]);
+  if (!document.body.contains(quoteSlot)) return null;
+  const q = qr.status === 'fulfilled' ? qr.value : null;
+  const c = cr.status === 'fulfilled' ? cr.value : null;
+  let priceEl = null, changeEl = null;
+  if (q || c) {
+    const price = q ? q.price : c.last;
+    const base = c && c.prev_close;
+    const change = q ? q.change : price - base;
+    const pct = q ? q.change_pct : (change / base) * 100;
+    const up = change >= 0, sign = up ? '+' : '−';
     const quote = el('div', 'quote');
-    quote.append(el('div', 'price', `$${q.price.toFixed(2)}`),
-      el('div', `change ${up ? 'up' : 'down'}`, `${up ? '▲' : '▼'} ${sign}${Math.abs(q.change).toFixed(2)} · ${sign}${Math.abs(q.change_pct).toFixed(2)}%`));
+    priceEl = el('div', 'price', `$${price.toFixed(2)}`);
+    changeEl = el('div', `change ${up ? 'up' : 'down'}`, `${sign}${Math.abs(change).toFixed(2)} · ${sign}${Math.abs(pct).toFixed(2)}%`);
+    quote.append(priceEl, changeEl);
     quoteSlot.replaceWith(quote);
-    if (q.high > q.low) {
-      const pos = Math.min(100, Math.max(0, ((q.price - q.low) / (q.high - q.low)) * 100));
-      const range = el('div', 'range');
-      const bar = el('div', 'bar');
-      const fill = el('i'); fill.style.width = pos + '%';
-      const mark = el('u'); mark.style.left = pos + '%';
-      bar.append(fill, mark);
-      const labels = el('div', 'range-labels');
-      labels.append(el('span', '', `L ${q.low.toFixed(2)}`), el('span', '', `${q.symbol} · DAY RANGE · 15 MIN DELAY`), el('span', '', `H ${q.high.toFixed(2)}`));
-      range.append(bar, labels);
-      rangeSlot.replaceWith(range);
-    }
-  } catch (err) {
-    console.warn('no quote', err.message);
   }
+  if (c && c.points && c.points.length > 1) {
+    const ch = priceChart(c, { priceEl, changeEl, onStory: id => { location.href = `story.html?id=${id}`; } });
+    rangeSlot.replaceWith(ch.el);
+    return ch;
+  }
+  if (q && q.high > q.low) {
+    const pos = Math.min(100, Math.max(0, ((q.price - q.low) / (q.high - q.low)) * 100));
+    const range = el('div', 'range');
+    const bar = el('div', 'bar');
+    const fill = el('i'); fill.style.width = pos + '%';
+    const mark = el('u'); mark.style.left = pos + '%';
+    bar.append(fill, mark);
+    const labels = el('div', 'range-labels');
+    labels.append(el('span', '', `L ${q.low.toFixed(2)}`), el('span', '', `${q.symbol} · DAY RANGE · 15 MIN DELAY`), el('span', '', `H ${q.high.toFixed(2)}`));
+    range.append(bar, labels);
+    rangeSlot.replaceWith(range);
+  }
+  return null;
 }
 
 let CURRENT = null; // { prefs, slug } of the open section, for swipe
@@ -262,12 +274,13 @@ async function section(prefs, slug) {
   window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
-  stockParts(t, quoteSlot, rangeSlot);
+  const chartP = stockParts(t, quoteSlot, rangeSlot).catch(err => { console.warn('no price', err.message); return null; });
 
   const base = baselineFor(slug);
   try {
     const { stories, topic: info } = await getJSON(`/api/stories?topic=${slug}`);
     if (!document.body.contains(body)) return; // user switched tab meanwhile
+    chartP.then(ch => ch && ch.mark(stories));
     const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
     const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
     head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
