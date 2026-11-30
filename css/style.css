@@ -5,7 +5,7 @@
   --line: rgba(14, 18, 22, 0.08); --chip: rgba(14, 18, 22, 0.05);
   --glass: rgba(250, 249, 245, 0.78); --glass-hi: rgba(255, 255, 255, 0.55); --glass-edge: rgba(255, 255, 255, 0.9); --glass-line: rgba(14, 18, 22, 0.08);
   --shadow: 0 1px 2px rgba(14, 18, 22, 0.04), 0 12px 32px -16px rgba(14, 18, 22, 0.18);
-  --hero-ink: #FFFFFF; --hero-base: #0E1216;
+  --hero-ink: #FFFFFF; --hero-base: #0E1216; --on-accent: #FFFFFF;
   --tesla: #3A4A5C; --nvidia: #5E9A00; --ai: #2F95C9; --arsenal: #8E2344; --robotics: #C98F0E;
   --official: #245984; --report: #9A6F00; --rumor: #B42327; --up: #1F7A4D; --down: #B42327;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -19,7 +19,7 @@
     --line: rgba(255, 255, 255, 0.07); --chip: rgba(255, 255, 255, 0.06);
     --glass: rgba(22, 24, 29, 0.72); --glass-hi: rgba(255, 255, 255, 0.07); --glass-edge: rgba(255, 255, 255, 0.10); --glass-line: rgba(255, 255, 255, 0.08);
     --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 40px -20px rgba(0, 0, 0, 0.8);
-    --hero-ink: #FFFFFF; --hero-base: #15181D;
+    --hero-ink: #FFFFFF; --hero-base: #15181D; --on-accent: #07080A;
     --tesla: #9DB2C8; --nvidia: #8BD400; --ai: #7BCBF2; --arsenal: #E0607F; --robotics: #F2C14E;
     --official: #6AA8E0; --report: #F6C653; --rumor: #FF5A5F; --up: #3FCB86; --down: #FF5A5F;
     color-scheme: dark;
@@ -30,7 +30,7 @@
   --line: rgba(255, 255, 255, 0.07); --chip: rgba(255, 255, 255, 0.06);
   --glass: rgba(22, 24, 29, 0.72); --glass-hi: rgba(255, 255, 255, 0.07); --glass-edge: rgba(255, 255, 255, 0.10); --glass-line: rgba(255, 255, 255, 0.08);
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 40px -20px rgba(0, 0, 0, 0.8);
-  --hero-ink: #FFFFFF; --hero-base: #15181D;
+  --hero-ink: #FFFFFF; --hero-base: #15181D; --on-accent: #07080A;
   --tesla: #9DB2C8; --nvidia: #8BD400; --ai: #7BCBF2; --arsenal: #E0607F; --robotics: #F2C14E;
   --official: #6AA8E0; --report: #F6C653; --rumor: #FF5A5F; --up: #3FCB86; --down: #FF5A5F;
   color-scheme: dark;
@@ -336,7 +336,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, .pick:focus-visibl
   box-shadow: var(--shadow); transition: transform 0.2s var(--ease), box-shadow 0.3s var(--ease); animation: rise 0.5s var(--ease) both; }
 .catchup:active { transform: scale(0.98); }
 @media (hover: hover) { .catchup:hover { box-shadow: 0 1px 2px rgba(0,0,0,0.05), 0 20px 40px -22px color-mix(in srgb, var(--accent) 60%, transparent); } }
-.catchup-play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff; padding-left: 2px;
+.catchup-play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--on-accent); padding-left: 2px;
   box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 80%, transparent); }
 .catchup-text { flex: 1; display: grid; gap: 1px; }
 .catchup-text b { font-size: 16px; line-height: 21px; letter-spacing: -0.2px; }
@@ -391,7 +391,7 @@ html.brief-open, html.brief-open body { overflow: hidden; }
   font-weight: 600; font-size: 14px; color: var(--ink); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow);
   transition: background 0.2s var(--ease), color 0.2s var(--ease), transform 0.2s var(--ease); }
 .act:active { transform: scale(0.95); }
-.act.on { background: var(--accent); border-color: transparent; color: #fff; }
+.act.on { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .act-save.on svg path { fill: currentColor; }
 .act.pop svg { animation: pop 0.35s var(--ease); }
 .wave { display: none; align-items: center; gap: 2px; height: 14px; }
