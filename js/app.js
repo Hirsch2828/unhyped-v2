@@ -207,8 +207,30 @@ async function stockParts(t, quoteSlot, rangeSlot) {
     quoteSlot.replaceWith(quote);
   }
   if (c && c.points && c.points.length > 1) {
-    const ch = priceChart(c, { priceEl, changeEl, onStory: id => { location.href = `story.html?id=${id}`; } });
+    const opts = { priceEl, changeEl, onStory: id => { location.href = `story.html?id=${id}`; } };
+    let ch = priceChart(c, opts);
     rangeSlot.replaceWith(ch.el);
+    // Live: while the market is open, refresh the line and price every minute.
+    if (c.state === 'open') {
+      const handle = { mark: (l) => ch.mark(l) };
+      const timer = setInterval(async () => {
+        if (!document.body.contains(ch.el)) return clearInterval(timer);
+        if (document.hidden || ch.el.classList.contains('scrubbing')) return;
+        try {
+          const n = await getJSON(`/api/chart?symbol=${t.ticker}`);
+          const d = n.last - n.prev_close, pc = (d / n.prev_close) * 100, sg = d >= 0 ? '+' : '\u2212';
+          priceEl.textContent = `$${n.last.toFixed(2)}`;
+          changeEl.className = `change ${d >= 0 ? 'up' : 'down'}`;
+          changeEl.textContent = `${sg}${Math.abs(d).toFixed(2)} \u00b7 ${sg}${Math.abs(pc).toFixed(2)}%`;
+          const next = priceChart(n, opts);
+          next.el.classList.add('no-anim');
+          next.mark(ch.stories);
+          ch.el.replaceWith(next.el);
+          ch = next;
+        } catch (err) { console.warn('chart refresh', err.message); }
+      }, 60000);
+      return handle;
+    }
     return ch;
   }
   if (q && q.high > q.low) {

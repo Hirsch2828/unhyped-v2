@@ -32,7 +32,7 @@ export default async function handler(req, res) {
     // Session window of the points we return (so the chart can show the full day's width)
     const day = new Date(points[0][0]);
     const start = points[0][0];
-    const end = Math.max(points[points.length - 1][0], start + 6.5 * 3600e3);
+    const end = state === 'open' && reg.end ? reg.end * 1000 : points[points.length - 1][0];
 
     res.setHeader('Cache-Control', state === 'open' ? 's-maxage=60, stale-while-revalidate=120' : 's-maxage=900, stale-while-revalidate=1800');
     return res.status(200).json({

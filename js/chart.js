@@ -1,7 +1,7 @@
 // Intraday price chart (Apple Stocks feel): line + soft area, dashed previous close,
 // story markers on the line, and touch/mouse scrubbing that updates the price above.
 const NS = 'http://www.w3.org/2000/svg';
-const H = 132, PAD_T = 14, PAD_B = 20;
+const H = 120, PAD_T = 14, PAD_B = 6;
 
 function svg(tag, attrs = {}) {
   const e = document.createElementNS(NS, tag);
@@ -131,5 +131,6 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
   return {
     el: wrap,
     mark(list) { stories = list || []; if (W) drawMarkers(); },
+    get stories() { return stories; },
   };
 }
