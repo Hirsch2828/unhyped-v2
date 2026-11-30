@@ -20,7 +20,7 @@ async function yahoo(q) {
     if (!r.ok) return [];
     const j = await r.json();
     return (j.quotes || [])
-      .filter(x => (x.quoteType === 'EQUITY' || x.quoteType === 'ETF') && TICKER.test(x.symbol || '') && !String(x.symbol).includes('.'))
+      .filter(x => x.quoteType === 'EQUITY' && TICKER.test(x.symbol || '') && !String(x.symbol).includes('.'))
       .map(x => ({ name: shortName(x.shortname || x.longname || x.symbol), ticker: x.symbol }))
       .filter(x => x.name);
   } catch { return []; }
@@ -53,7 +53,7 @@ export default async function handler(req, res) {
       if (!/[֐-׿]/.test(q) && !suggestions.some(s => norm(s.name) === nq) && !existing.some(t => norm(t.name_en) === nq)) {
         suggestions.push({ name: title(q), ticker: null });
       }
-      return res.status(200).json({ existing, suggestions: suggestions.slice(0, 3), full: topics.filter(t => t.active).length >= MAX_TOPICS });
+      return res.status(200).json({ existing, suggestions: existing.length ? [] : suggestions.slice(0, 3), full: topics.filter(t => t.active).length >= MAX_TOPICS });
     }
 
     if (req.method === 'POST') {
