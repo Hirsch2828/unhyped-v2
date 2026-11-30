@@ -55,7 +55,7 @@ async function showStory(id) {
   for (const k in en) if (en[k] === 'אין מספיק מידע' || en[k] === 'Not enough information') en[k] = NEI;
   const headline = pick(story.headline);
   document.title = `${headline} · Unhyped`;
-  document.body.style.setProperty('--accent', `var(--${t.slug})`);
+  document.body.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
   document.getElementById('back').href = `/?topic=${t.slug}`;
   document.getElementById('top-title').textContent = `${topicName(t)} · ${T('Story', 'כתבה')}`;
   status.textContent = '';

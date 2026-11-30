@@ -79,7 +79,7 @@ function pickTopics(prefs) {
       li.classList.toggle('locked', !on && chosen.size >= MAX);
     }
   }
-  for (const t of TOPICS) {
+  function addRow(t) {
     const li = el('li', 'pick');
     li.dataset.slug = t.slug;
     li.tabIndex = 0;
@@ -95,14 +95,68 @@ function pickTopics(prefs) {
     li.addEventListener('click', toggle);
     li.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } });
     list.append(li);
+    return li;
   }
-  input.addEventListener('input', () => {
+  for (const t of TOPICS) addRow(t);
+
+  // "+ Add topic": nothing matches what they typed -> offer to add it
+  const add = el('div', 'add-topic');
+  function choose(slug) {
+    if (!chosen.has(slug) && chosen.size < MAX) chosen.add(slug);
+    input.value = ''; filter(); refresh();
+  }
+  async function suggest(q) {
+    add.replaceChildren(el('p', 'muted small', T('Looking…', 'מחפשים…')));
+    let r;
+    try { r = await getJSON(`/api/topic-suggest?q=${encodeURIComponent(q)}`); }
+    catch (e) { add.replaceChildren(el('p', 'muted small', e.message)); return; }
+    add.replaceChildren(el('p', 'add-q', T('Did you mean…', 'התכוונתם ל…')));
+    const opts = el('div', 'add-opts');
+    for (const t of r.existing) {
+      const b = el('button', 'add-opt');
+      b.type = 'button';
+      b.append(el('b', '', topicName(t)), el('span', '', T('Already here', 'כבר קיים')));
+      b.addEventListener('click', () => choose(t.slug));
+      opts.append(b);
+    }
+    if (!r.full) for (const sg of r.suggestions) {
+      const b = el('button', 'add-opt');
+      b.type = 'button';
+      b.append(el('b', '', sg.name), el('span', '', sg.ticker ? `${sg.ticker} · ${T('stock + news', 'מניה + חדשות')}` : T('news topic', 'נושא חדשות')));
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try {
+          const res = await fetch('/api/topic-suggest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sg) });
+          const j = await res.json();
+          if (!res.ok) throw new Error(j.error);
+          if (!topicBySlug(j.topic.slug)) { TOPICS.push(j.topic); addRow(j.topic); }
+          choose(j.topic.slug);
+          add.replaceChildren(el('p', 'muted small', j.created ? T(`${j.topic.name_en} added. First stories arrive within an hour.`, `${j.topic.name_en} נוסף. הסיפורים הראשונים יגיעו תוך שעה.`) : T(`${j.topic.name_en} is already here, we picked it for you.`, `${j.topic.name_en} כבר קיים, בחרנו אותו בשבילכם.`)));
+        } catch (e) { b.disabled = false; add.append(el('p', 'muted small', e.message || T('Could not add it. Try again.', 'לא הצלחנו להוסיף. נסו שוב.'))); }
+      });
+      opts.append(b);
+    }
+    if (r.full && !r.existing.length) add.append(el('p', 'muted small', T('We can’t add more topics right now.', 'אי אפשר להוסיף עוד נושאים כרגע.')));
+    add.append(opts);
+  }
+  function filter() {
     const q = input.value.trim().toLowerCase();
-    for (const li of list.children) li.hidden = q && !topicBySlug(li.dataset.slug).name_en.toLowerCase().includes(q);
-  });
+    let shown = 0;
+    for (const li of list.children) { const t = topicBySlug(li.dataset.slug); li.hidden = !!q && !(t.name_en.toLowerCase().includes(q) || (t.name_he || '').includes(q)); if (!li.hidden) shown++; }
+    add.replaceChildren();
+    if (q.length >= 2 && !shown) {
+      const b = el('button', 'add-btn');
+      b.type = 'button';
+      b.textContent = T(`+ Add “${input.value.trim()}” as a topic`, `+ הוספת ״${input.value.trim()}״ כנושא`);
+      b.addEventListener('click', () => suggest(input.value.trim()));
+      add.append(b);
+    }
+  }
+  input.addEventListener('input', filter);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = add.querySelector('.add-btn'); if (b) b.click(); } });
   go.addEventListener('click', () => setupFeed({ ...prefs, topics: TOPICS.map(t => t.slug).filter(s => chosen.has(s)) }));
 
-  app.replaceChildren(header(), title, sub, search, list, count, go);
+  app.replaceChildren(header(), title, sub, search, list, add, count, go);
   refresh();
 }
 
