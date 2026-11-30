@@ -1,6 +1,7 @@
 // story.html?id=<uuid>  -> one story (Bottom line open, 7 sections collapsed, sources)
 // story.html?topic=tesla -> temporary list of a topic's stories (the real section screen comes in Milestone 3)
 import { themeButton } from './theme.js';
+import { isSaved, toggleSave, markRead, tick } from './library.js';
 const params = new URLSearchParams(location.search);
 document.getElementById('theme-slot').replaceWith(themeButton('glass-btn'));
 
@@ -123,9 +124,78 @@ async function showStory(id) {
   }
 
   const head = el('div', 'story-head');
-  head.append(meta, el('h1', 'story-title', story.headline.en));
+  head.append(meta, el('h1', 'story-title', story.headline.en), actions(story, en));
   view.replaceChildren(head, bottom, gauges, parts, src);
+  markRead(story.id);
   nextStory(story);
+}
+
+// ---------- Save / Listen / Share ----------
+const ICONS = {
+  save: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>',
+  listen: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>',
+};
+function actBtn(kind, label) {
+  const b = el('button', `act act-${kind}`);
+  b.type = 'button';
+  b.innerHTML = ICONS[kind];
+  b.append(el('span', '', label));
+  return b;
+}
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = el('div', 'toast', msg);
+  t.setAttribute('role', 'status');
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2200);
+}
+function actions(story, en) {
+  const bar = el('div', 'actions');
+  const summary = { id: story.id, slug: story.topics.slug, headline: story.headline, bottom_line: en.bottom_line,
+    label: story.label, importance: story.importance, sources: story.sources, updated_at: story.updated_at };
+
+  const save = actBtn('save', isSaved(story.id) ? 'Saved' : 'Save');
+  const paintSave = (on) => { save.classList.toggle('on', on); save.setAttribute('aria-pressed', String(on)); save.lastChild.textContent = on ? 'Saved' : 'Save'; };
+  paintSave(isSaved(story.id));
+  save.addEventListener('click', () => {
+    const on = toggleSave(summary); paintSave(on); tick(12);
+    save.classList.remove('pop'); void save.offsetWidth; save.classList.add('pop');
+    toast(on ? 'Saved. Find it in the Saved tab.' : 'Removed from Saved');
+  });
+  bar.append(save);
+
+  if ('speechSynthesis' in window) {
+    const listen = actBtn('listen', 'Listen');
+    const wave = el('span', 'wave');
+    for (let i = 0; i < 4; i++) wave.append(el('i'));
+    listen.append(wave);
+    const stop = () => { speechSynthesis.cancel(); listen.classList.remove('on'); listen.setAttribute('aria-pressed', 'false'); listen.children[1].textContent = 'Listen'; };
+    listen.addEventListener('click', () => {
+      if (listen.classList.contains('on')) return stop();
+      const skip = new Set(['Not enough information', 'Not relevant', '']);
+      const text = [story.headline.en, en.bottom_line, en.what_happened, en.why_it_matters, en.impact_stock]
+        .filter(x => x && !skip.has(x)).join('. ');
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US'; u.rate = 1.02;
+      u.onend = u.onerror = stop;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      listen.classList.add('on'); listen.setAttribute('aria-pressed', 'true'); listen.children[1].textContent = 'Stop'; tick();
+    });
+    addEventListener('pagehide', () => speechSynthesis.cancel());
+    bar.append(listen);
+  }
+
+  const share = actBtn('share', 'Share');
+  share.addEventListener('click', async () => {
+    const data = { title: story.headline.en, text: `${en.bottom_line}\n\nvia Unhyped`, url: location.href };
+    try {
+      if (navigator.share) await navigator.share(data);
+      else { await navigator.clipboard.writeText(`${story.headline.en}\n${location.href}`); toast('Link copied'); }
+    } catch (err) { if (err.name !== 'AbortError') toast('Could not share'); }
+  });
+  bar.append(share);
+  return bar;
 }
 
 // "Up next": the next story in the same topic, so reading flows without going back

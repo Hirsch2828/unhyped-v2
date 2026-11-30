@@ -3,6 +3,8 @@
 import { icon } from './icons.js';
 import { themeButton } from './theme.js';
 import { island, depth, mood } from './fx.js';
+import { pickBrief, openBrief } from './brief.js';
+import { saved, isSaved, isRead } from './library.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -174,6 +176,8 @@ function baselineFor(slug) {
 function storyCard(s, lead) {
   const a = el('a', lead ? 'story-card lead' : 'story-card');
   a.href = `story.html?id=${s.id}`;
+  if (isRead(s.id)) a.classList.add('read');
+  if (isSaved(s.id)) a.classList.add('saved');
   const meta = el('div', 'meta');
   const n = (s.sources || []).length;
   meta.append(patch(s.label), el('span', 'time', `${n === 1 ? '1 source · ' : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
@@ -269,6 +273,21 @@ async function section(prefs, slug) {
     head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
     const today = day.length;
     eyebrow.textContent = `${today} ${today === 1 ? 'story' : 'stories'} today`;
+    const brief = pickBrief(stories);
+    if (brief.length) {
+      const i = prefs.topics.indexOf(slug);
+      const nextT = topicBySlug(prefs.topics[i + 1]);
+      const btn = el('button', 'catchup');
+      btn.type = 'button';
+      btn.innerHTML = '<span class="catchup-play" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></span>';
+      const txt = el('span', 'catchup-text');
+      txt.append(el('b', '', 'Catch me up'), el('span', '', `${brief.length} ${brief.length === 1 ? 'story' : 'stories'} · ${brief.length * 7} sec`));
+      const dots = el('span', 'catchup-dots');
+      for (const st of brief) { const d = el('i'); d.style.height = `${6 + st.importance * 1.6}px`; dots.append(d); }
+      btn.append(txt, dots);
+      btn.addEventListener('click', () => openBrief({ topic: t, stories: brief, next: nextT, timeAgo, onNext: s2 => goTopic(prefs, s2) }));
+      block.append(btn);
+    }
     if (stories.length) {
       const m = mood(stories);
       const chip = el('span', `mood-chip mood-${m}`, `Mood ${m}`);
@@ -304,16 +323,34 @@ async function section(prefs, slug) {
   }
 }
 
-// ---------- start ----------
-document.getElementById('nav-saved').addEventListener('click', e => {
-  e.preventDefault();
-  alertBox('Saved stories are coming soon.');
-});
-function alertBox(msg) {
-  const t = el('div', 'toast', msg);
-  document.body.append(t);
-  setTimeout(() => t.remove(), 2500);
+// ---------- saved stories ----------
+function savedScreen() {
+  CURRENT = null;
+  nav.hidden = false;
+  nav.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'saved'));
+  document.body.style.removeProperty('--accent');
+  delete document.body.dataset.mood;
+  const chrome = el('div', 'chrome');
+  chrome.append(header());
+  const list = saved();
+  const h = el('h1', '', 'Saved');
+  const sub = el('p', 'muted', list.length ? `${list.length} ${list.length === 1 ? 'story' : 'stories'}, kept on this device` : '');
+  const parts = [chrome, h, sub];
+  if (list.length) {
+    const l = el('div', 'story-list');
+    for (const s of list) { const c = storyCard(s); c.style.setProperty('--accent', `var(--${s.slug}, var(--ink))`); l.append(c); }
+    parts.push(l);
+  } else {
+    const empty = el('div', 'empty');
+    empty.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>';
+    empty.append(el('p', 'empty-title', 'Nothing saved yet'), el('p', 'muted small', 'Tap Save on any story to keep it here.'));
+    parts.push(empty);
+  }
+  app.replaceChildren(...parts);
+  window.scrollTo(0, 0);
 }
+
+// ---------- start ----------
 
 document.getElementById('theme-slot').replaceWith(themeButton());
 depth(app);
@@ -343,6 +380,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   let prefs = store.get(PREFS);
   if (prefs) prefs.topics = (prefs.topics || []).filter(s => topicBySlug(s));
+  if (params.has('saved')) return savedScreen();
   if (!prefs || !prefs.topics.length || params.has('setup')) return pickTopics(prefs);
 
   const want = params.get('topic');
