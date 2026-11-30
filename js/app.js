@@ -2,6 +2,12 @@
 // Preferences live in this browser only (localStorage). No signup.
 import { icon } from './icons.js';
 import { themeButton } from './theme.js';
+import { island, depth, mood } from './fx.js';
+import { pickBrief, openBrief } from './brief.js';
+import { saved, isSaved, isRead } from './library.js';
+import { priceChart } from './chart.js';
+import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
+import { swipeCards, pullToRefresh } from './gestures.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -20,26 +26,19 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
-function timeAgo(iso) {
-  const m = Math.round((Date.now() - new Date(iso)) / 60000);
-  if (m < 60) return `${Math.max(m, 1)}m ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
-}
-function patch(label) { return el('span', `patch patch-${label}`, label.toUpperCase()); }
+function patch(label) { return el('span', `patch patch-${label}`, LABELS[label] || label.toUpperCase()); }
 async function getJSON(url) {
   const res = await fetch(url);
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
-function header(liveText) {
+function header(center) {
   const h = el('header', 'top');
   const logo = el('span', 'logo', 'unhyped');
   logo.append(el('i', '', '.'));
   h.append(logo);
-  if (liveText) { const l = el('span', 'live'); l.append(el('b'), liveText); h.append(l); }
+  h.append(center || el('span'), langButton());
   return h;
 }
 function bars(n) {
@@ -56,18 +55,18 @@ const topicBySlug = (s) => TOPICS.find(t => t.slug === s);
 function pickTopics(prefs) {
   nav.hidden = true;
   const chosen = new Set(prefs?.topics || []);
-  const title = el('h1', '', 'What do you follow?');
-  const sub = el('p', 'muted', `Choose up to ${MAX} topics`);
+  const title = el('h1', '', T('What do you follow?', 'מה מעניין אותך?'));
+  const sub = el('p', 'muted', T(`Choose up to ${MAX} topics`, `בחרו עד ${MAX} נושאים`));
 
   const search = el('label', 'search');
   search.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
   const input = el('input');
-  input.type = 'search'; input.placeholder = 'Find a topic'; input.setAttribute('aria-label', 'Find a topic');
+  input.type = 'search'; input.placeholder = T('Find a topic', 'חיפוש נושא'); input.setAttribute('aria-label', input.placeholder);
   search.append(input);
 
   const list = el('ul', 'pick-list');
   const count = el('p', 'count');
-  const go = el('button', 'btn-primary', 'Continue →');
+  const go = el('button', 'btn-primary', T('Continue →', 'המשך ←'));
 
   function refresh() {
     count.textContent = `${chosen.size} / ${MAX} selected`;
@@ -111,7 +110,7 @@ function setupFeed(prefs) {
   nav.hidden = true;
   const top = el('header', 'top');
   const back = el('button', 'back', '←');
-  back.setAttribute('aria-label', 'Back');
+  back.setAttribute('aria-label', T('Back', 'חזרה'));
   back.addEventListener('click', () => pickTopics(prefs));
   const logo = el('span', 'logo', 'unhyped'); logo.append(el('i', '', '.'));
   top.append(back, logo, el('span', 'top-spacer'));
@@ -135,21 +134,44 @@ function setupFeed(prefs) {
     }
     return fs;
   }
-  const g1 = group('default', 'Default topic',
-    prefs.topics.map(s => [s, topicBySlug(s).name_en, s]), def, v => { def = v; });
-  const g2 = group('notify', 'Notifications',
-    [['off', 'Off'], ['important', 'Important only'], ['all', 'All new stories']], notify, v => { notify = v; });
-  const note = el('p', 'muted small', 'Email alerts are coming soon. We’ll save your choice.');
+  const g1 = group('default', T('Default topic', 'נושא ראשי'),
+    prefs.topics.map(s => [s, topicName(topicBySlug(s)), s]), def, v => { def = v; });
+  const emailBox = el('label', 'search email-box');
+  const email = el('input');
+  email.type = 'email'; email.autocomplete = 'email'; email.inputMode = 'email';
+  email.placeholder = T('Your email for alerts', 'המייל שלכם להתראות');
+  email.setAttribute('aria-label', email.placeholder);
+  email.value = prefs.email || '';
+  emailBox.append(email);
+  const showEmail = () => { emailBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
+  const g2 = group('notify', T('Email alerts', 'התראות במייל'),
+    [['off', T('Off', 'כבוי')], ['important', T('Only big news (8+)', 'רק חדשות גדולות (8+)')], ['all', T('Every new story', 'כל כתבה חדשה')]], notify, v => { notify = v; showEmail(); });
+  const note = el('p', 'muted small', T('One short email, only when it matters. Unsubscribe anytime.', 'מייל קצר, רק כשזה חשוב. אפשר להסיר בכל רגע.'));
+  showEmail();
 
-  const go = el('button', 'btn-primary', 'Open Unhyped →');
-  go.addEventListener('click', () => {
-    const p = { topics: prefs.topics, default: def, notify };
+  const go = el('button', 'btn-primary', T('Open Unhyped →', 'לפתיחת Unhyped ←'));
+  go.addEventListener('click', async () => {
+    const mail = email.value.trim();
+    if (notify !== 'off' && mail) {
+      if (!email.checkValidity()) { email.focus(); return; }
+      go.disabled = true;
+      try {
+        const r = await fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: mail, topics: prefs.topics, level: notify, lang: HE ? 'he' : 'en' }) });
+        if (!r.ok) throw new Error((await r.json()).error);
+      } catch (err) {
+        go.disabled = false;
+        note.textContent = err.message || T('Could not save the email. Try again.', 'לא הצלחנו לשמור את המייל. נסו שוב.');
+        return;
+      }
+    }
+    const p = { topics: prefs.topics, default: def, notify, email: notify !== 'off' ? mail : '' };
     store.set(PREFS, p);
     history.replaceState(null, '', `/?topic=${def}`);
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', 'Set up your feed'), g1, g2, note, go);
+  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, emailBox, note, go);
 }
 
 // ---------- screen 3: section ----------
@@ -173,40 +195,76 @@ function baselineFor(slug) {
 function storyCard(s, lead) {
   const a = el('a', lead ? 'story-card lead' : 'story-card');
   a.href = `story.html?id=${s.id}`;
+  a._story = { ...s, slug: s.slug || (CURRENT && CURRENT.slug) };
+  if (isRead(s.id)) a.classList.add('read');
+  if (isSaved(s.id)) a.classList.add('saved');
   const meta = el('div', 'meta');
   const n = (s.sources || []).length;
-  meta.append(patch(s.label), el('span', 'time', `${n === 1 ? '1 source · ' : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
-  a.append(meta, el('h3', 'card-title', s.headline.en), el('p', 'card-text clamp2', s.bottom_line || ''));
+  meta.append(patch(s.label), el('span', 'time', `${n === 1 ? T('1 source · ', 'מקור אחד · ') : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
+  a.append(meta, el('h3', 'card-title', pick(s.headline)), el('p', 'card-text clamp2', (HE && s.bottom_line_he) || s.bottom_line || ''));
   return a;
 }
 
-// Price next to the title, and a day-range bar (low .. high, marker = now). Hidden if no price service.
+// Price next to the title, and a live intraday chart under it (falls back to a day-range bar).
 async function stockParts(t, quoteSlot, rangeSlot) {
-  if (!t.ticker) return;
-  try {
-    const q = await getJSON(`/api/quote?symbol=${t.ticker}`);
-    if (!document.body.contains(quoteSlot)) return;
-    const up = q.change >= 0;
-    const sign = up ? '+' : '−';
+  if (!t.ticker) return null;
+  const [qr, cr] = await Promise.allSettled([getJSON(`/api/quote?symbol=${t.ticker}`), getJSON(`/api/chart?symbol=${t.ticker}`)]);
+  if (!document.body.contains(quoteSlot)) return null;
+  const q = qr.status === 'fulfilled' ? qr.value : null;
+  const c = cr.status === 'fulfilled' ? cr.value : null;
+  let priceEl = null, changeEl = null;
+  if (q || c) {
+    const price = q ? q.price : c.last;
+    const base = c && c.prev_close;
+    const change = q ? q.change : price - base;
+    const pct = q ? q.change_pct : (change / base) * 100;
+    const up = change >= 0, sign = up ? '+' : '−';
     const quote = el('div', 'quote');
-    quote.append(el('div', 'price', `$${q.price.toFixed(2)}`),
-      el('div', `change ${up ? 'up' : 'down'}`, `${up ? '▲' : '▼'} ${sign}${Math.abs(q.change).toFixed(2)} · ${sign}${Math.abs(q.change_pct).toFixed(2)}%`));
+    priceEl = el('div', 'price', `$${price.toFixed(2)}`);
+    changeEl = el('div', `change ${up ? 'up' : 'down'}`, `${sign}${Math.abs(change).toFixed(2)} · ${sign}${Math.abs(pct).toFixed(2)}%`);
+    quote.append(priceEl, changeEl);
     quoteSlot.replaceWith(quote);
-    if (q.high > q.low) {
-      const pos = Math.min(100, Math.max(0, ((q.price - q.low) / (q.high - q.low)) * 100));
-      const range = el('div', 'range');
-      const bar = el('div', 'bar');
-      const fill = el('i'); fill.style.width = pos + '%';
-      const mark = el('u'); mark.style.left = pos + '%';
-      bar.append(fill, mark);
-      const labels = el('div', 'range-labels');
-      labels.append(el('span', '', `L ${q.low.toFixed(2)}`), el('span', '', `${q.symbol} · DAY RANGE · 15 MIN DELAY`), el('span', '', `H ${q.high.toFixed(2)}`));
-      range.append(bar, labels);
-      rangeSlot.replaceWith(range);
-    }
-  } catch (err) {
-    console.warn('no quote', err.message);
   }
+  if (c && c.points && c.points.length > 1) {
+    const opts = { priceEl, changeEl, onStory: id => { location.href = `story.html?id=${id}`; } };
+    let ch = priceChart(c, opts);
+    rangeSlot.replaceWith(ch.el);
+    // Live: while the market is open, refresh the line and price every minute.
+    if (c.state === 'open') {
+      const handle = { mark: (l) => ch.mark(l) };
+      const timer = setInterval(async () => {
+        if (!document.body.contains(ch.el)) return clearInterval(timer);
+        if (document.hidden || ch.el.classList.contains('scrubbing')) return;
+        try {
+          const n = await getJSON(`/api/chart?symbol=${t.ticker}`);
+          const d = n.last - n.prev_close, pc = (d / n.prev_close) * 100, sg = d >= 0 ? '+' : '\u2212';
+          priceEl.textContent = `$${n.last.toFixed(2)}`;
+          changeEl.className = `change ${d >= 0 ? 'up' : 'down'}`;
+          changeEl.textContent = `${sg}${Math.abs(d).toFixed(2)} \u00b7 ${sg}${Math.abs(pc).toFixed(2)}%`;
+          const next = priceChart(n, opts);
+          next.el.classList.add('no-anim');
+          next.mark(ch.stories);
+          ch.el.replaceWith(next.el);
+          ch = next;
+        } catch (err) { console.warn('chart refresh', err.message); }
+      }, 60000);
+      return handle;
+    }
+    return ch;
+  }
+  if (q && q.high > q.low) {
+    const pos = Math.min(100, Math.max(0, ((q.price - q.low) / (q.high - q.low)) * 100));
+    const range = el('div', 'range');
+    const bar = el('div', 'bar');
+    const fill = el('i'); fill.style.width = pos + '%';
+    const mark = el('u'); mark.style.left = pos + '%';
+    bar.append(fill, mark);
+    const labels = el('div', 'range-labels');
+    labels.append(el('span', '', `L ${q.low.toFixed(2)}`), el('span', '', `${q.symbol} · DAY RANGE · 15 MIN DELAY`), el('span', '', `H ${q.high.toFixed(2)}`));
+    range.append(bar, labels);
+    rangeSlot.replaceWith(range);
+  }
+  return null;
 }
 
 let CURRENT = null; // { prefs, slug } of the open section, for swipe
@@ -227,7 +285,7 @@ async function section(prefs, slug) {
   const tabs = el('div', 'seg');
   tabs.setAttribute('role', 'tablist');
   for (const s of prefs.topics) {
-    const b = el('button', 'tab', topicBySlug(s)?.name_en || s);
+    const b = el('button', 'tab', topicName(topicBySlug(s)) || s);
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
@@ -235,11 +293,11 @@ async function section(prefs, slug) {
     tabs.append(b);
   }
 
-  const eyebrow = el('div', 'eyebrow', 'Following');
+  const eyebrow = el('div', 'eyebrow', T('Following', 'במעקב'));
   const titleRow = el('div', 'topic-title');
   const name = el('h1', 'topic-name');
   name.innerHTML = `<span class="topic-icon">${icon(slug, 28)}</span>`;
-  name.append(t.name_en);
+  name.append(topicName(t));
   const quoteSlot = el('span');
   titleRow.append(name, quoteSlot);
   const rangeSlot = el('div');
@@ -248,7 +306,7 @@ async function section(prefs, slug) {
   const skel = el('div', 'story-list');
   skel.append(el('div', 'skel lead'), el('div', 'skel'), el('div', 'skel'));
   body.append(skel);
-  const head = header();
+  const head = header(island({ timeAgo }));
   const chrome = el('div', 'chrome');
   chrome.append(head, tabs);
   const block = el('div', 'topic-block');
@@ -257,15 +315,38 @@ async function section(prefs, slug) {
   window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
-  stockParts(t, quoteSlot, rangeSlot);
+  const chartP = stockParts(t, quoteSlot, rangeSlot).catch(err => { console.warn('no price', err.message); return null; });
 
   const base = baselineFor(slug);
   try {
     const { stories, topic: info } = await getJSON(`/api/stories?topic=${slug}`);
     if (!document.body.contains(body)) return; // user switched tab meanwhile
-    if (info && info.last_run_at) head.replaceWith(header(`Updated ${timeAgo(info.last_run_at)}`));
-    const today = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5).length;
-    eyebrow.textContent = `Following · ${today} ${today === 1 ? 'story' : 'stories'} today`;
+    chartP.then(ch => ch && ch.mark(stories));
+    const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
+    const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
+    head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
+    const today = day.length;
+    eyebrow.textContent = T(`${nStories(today)} today`, `${nStories(today)} היום`);
+    const brief = pickBrief(stories);
+    if (brief.length) {
+      const i = prefs.topics.indexOf(slug);
+      const nextT = topicBySlug(prefs.topics[i + 1]);
+      const btn = el('button', 'catchup');
+      btn.type = 'button';
+      btn.innerHTML = '<span class="catchup-play" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></span>';
+      const txt = el('span', 'catchup-text');
+      txt.append(el('b', '', T('Catch me up', 'תעדכן אותי')), el('span', '', T(`${nStories(brief.length)} · ${brief.length * 7} sec`, `${nStories(brief.length)} · ${brief.length * 7} שניות`)));
+      const dots = el('span', 'catchup-dots');
+      for (const st of brief) { const d = el('i'); d.style.height = `${6 + st.importance * 1.6}px`; dots.append(d); }
+      btn.append(txt, dots);
+      btn.addEventListener('click', () => openBrief({ topic: t, stories: brief, next: nextT, timeAgo, onNext: s2 => goTopic(prefs, s2) }));
+      block.append(btn);
+    }
+    if (stories.length) {
+      const m = mood(stories);
+      const chip = el('span', `mood-chip mood-${m}`, T(`Mood ${m}`, `אווירה ${{ positive: 'חיובית', negative: 'שלילית', mixed: 'מעורבת' }[m]}`));
+      eyebrow.append(chip);
+    } else delete document.body.dataset.mood;
     const fresh = base ? stories.filter(s => s.updated_at > base) : stories;
     const older = base ? stories.filter(s => s.updated_at <= base) : [];
     fresh.sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
@@ -275,39 +356,71 @@ async function section(prefs, slug) {
       h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
       return h;
     };
-    const parts = [secHead(base ? 'Since your last visit' : 'Latest', fresh.length ? `${fresh.length} new` : '')];
+    const parts = [secHead(base ? T('Since your last visit', 'מאז הביקור האחרון') : T('Latest', 'אחרונות'), fresh.length ? T(`${fresh.length} new`, `${fresh.length} חדשות`) : '')];
     if (fresh.length) {
       const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {
       const empty = el('div', 'empty');
       empty.innerHTML = `<svg width="64" height="56" viewBox="0 0 64 56" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="8" y="4" width="48" height="36" rx="3"/><rect x="14" y="10" width="36" height="22"/><path d="M24 40v6h16v-6M16 52h32"/><path d="M22 21h4M38 21h4M28 26c2 1.5 6 1.5 8 0"/></svg>`;
-      empty.append(el('p', 'empty-title', 'Nothing important new'),
-        el('p', 'muted small', stories.length ? 'You’re up to date. Older stories are below.' : 'No stories on this topic yet. Check back soon.'));
+      empty.append(el('p', 'empty-title', T('Nothing important new', 'אין משהו חשוב חדש')),
+        el('p', 'muted small', stories.length ? T('You’re up to date. Older stories are below.', 'אתם מעודכנים. כתבות קודמות למטה.') : T('No stories on this topic yet. Check back soon.', 'עדיין אין כתבות בנושא. בדקו שוב בקרוב.')));
       parts.push(empty);
     }
     if (older.length) {
-      parts.push(secHead('Earlier', `${older.length}`, 'earlier'));
+      parts.push(secHead(T('Earlier', 'קודם'), `${older.length}`, 'earlier'));
       const l = el('div', 'story-list'); older.forEach(s => l.append(storyCard(s))); parts.push(l);
     }
     body.replaceChildren(...parts);
   } catch (err) {
     console.error(err);
-    body.replaceChildren(el('p', 'muted', 'Could not load stories. Try again in a minute.'));
+    body.replaceChildren(el('p', 'muted', T('Could not load stories. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));
   }
 }
 
-// ---------- start ----------
-document.getElementById('nav-saved').addEventListener('click', e => {
-  e.preventDefault();
-  alertBox('Saved stories are coming soon.');
-});
-function alertBox(msg) {
-  const t = el('div', 'toast', msg);
-  document.body.append(t);
-  setTimeout(() => t.remove(), 2500);
+// ---------- saved stories ----------
+function savedScreen() {
+  CURRENT = null;
+  nav.hidden = false;
+  nav.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'saved'));
+  document.body.style.removeProperty('--accent');
+  delete document.body.dataset.mood;
+  const chrome = el('div', 'chrome');
+  chrome.append(header());
+  const list = saved();
+  const h = el('h1', '', T('Saved', 'שמורים'));
+  const sub = el('p', 'muted', list.length ? T(`${nStories(list.length)}, kept on this device`, `${nStories(list.length)}, שמורות במכשיר הזה`) : '');
+  const parts = [chrome, h, sub];
+  if (list.length) {
+    const l = el('div', 'story-list');
+    for (const s of list) { const c = storyCard(s); c.style.setProperty('--accent', `var(--${s.slug}, var(--ink))`); l.append(c); }
+    parts.push(l);
+  } else {
+    const empty = el('div', 'empty');
+    empty.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>';
+    empty.append(el('p', 'empty-title', T('Nothing saved yet', 'עוד לא שמרתם כלום')), el('p', 'muted small', T('Tap Save on any story, or swipe a card right.', 'לחצו ״שמירה״ בכתבה, או החליקו כרטיס ימינה.')));
+    parts.push(empty);
+  }
+  app.replaceChildren(...parts);
+  window.scrollTo(0, 0);
 }
 
+// ---------- start ----------
+
 document.getElementById('theme-slot').replaceWith(themeButton());
+depth(app);
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = el('div', 'toast', msg);
+  t.setAttribute('role', 'status');
+  document.body.append(t);
+  setTimeout(() => t.remove(), 1800);
+}
+swipeCards(app, { onToast: toast });
+if (HE) {
+  const names = { home: 'בית', topics: 'נושאים', saved: 'שמורים' };
+  nav.querySelectorAll('a').forEach(l => { l.lastChild.textContent = names[l.dataset.tab]; });
+}
+pullToRefresh(() => CURRENT ? section(CURRENT.prefs, CURRENT.slug) : Promise.resolve());
 
 // Swipe left / right on the section to move to the next / previous topic
 let touch = null;
@@ -317,7 +430,7 @@ app.addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
   touch = null;
   if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
-  if (e.target.closest('.seg')) return; // the tabs row scrolls sideways itself
+  if (e.target.closest('.seg, .story-card, .chart-svg')) return; // these handle their own sideways moves
   const list = CURRENT.prefs.topics, i = list.indexOf(CURRENT.slug);
   const next = list[i + (dx < 0 ? 1 : -1)];
   if (next) goTopic(CURRENT.prefs, next);
@@ -328,12 +441,13 @@ async function start() {
     ({ topics: TOPICS } = await getJSON('/api/stories?topics=1'));
   } catch (err) {
     console.error(err);
-    app.replaceChildren(header(), el('p', 'muted', 'Could not load topics. Try again in a minute.'));
+    app.replaceChildren(header(), el('p', 'muted', T('Could not load topics. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));
     return;
   }
   const params = new URLSearchParams(location.search);
   let prefs = store.get(PREFS);
   if (prefs) prefs.topics = (prefs.topics || []).filter(s => topicBySlug(s));
+  if (params.has('saved')) return savedScreen();
   if (!prefs || !prefs.topics.length || params.has('setup')) return pickTopics(prefs);
 
   const want = params.get('topic');

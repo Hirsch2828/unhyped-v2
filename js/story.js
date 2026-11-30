@@ -1,6 +1,8 @@
 // story.html?id=<uuid>  -> one story (Bottom line open, 7 sections collapsed, sources)
 // story.html?topic=tesla -> temporary list of a topic's stories (the real section screen comes in Milestone 3)
 import { themeButton } from './theme.js';
+import { isSaved, toggleSave, markRead, tick } from './library.js';
+import { T, HE, pick, topicName, timeAgo, LABELS, langButton } from './i18n.js';
 const params = new URLSearchParams(location.search);
 document.getElementById('theme-slot').replaceWith(themeButton('glass-btn'));
 
@@ -14,16 +16,16 @@ const view = document.getElementById('view');
 const status = document.getElementById('status');
 
 const SECTIONS = [
-  ['what_happened', 'What happened'],
-  ['why_it_matters', 'Why it matters'],
-  ['impact_company', 'Company impact'],
-  ['impact_stock', 'Stock impact'],
-  ['sentiment_note', 'Sentiment & intensity'],
-  ['bull_bear', 'Bull vs. Bear'],
-  ['analysts', 'Analysts'],
+  ['what_happened', T('What happened', 'מה קרה')],
+  ['why_it_matters', T('Why it matters', 'למה זה חשוב')],
+  ['impact_company', T('Company impact', 'השפעה על החברה')],
+  ['impact_stock', T('Stock impact', 'השפעה על המניה')],
+  ['sentiment_note', T('Sentiment & intensity', 'סנטימנט ועוצמה')],
+  ['bull_bear', T('Bull vs. Bear', 'שורים מול דובים')],
+  ['analysts', T('Analysts', 'אנליסטים')],
 ];
-const SECTIONS_TEAM = { impact_company: 'Team impact', impact_stock: 'Table & season' };
-const SECTIONS_FIELD = { impact_company: 'Impact on the field', impact_stock: 'Market impact' };
+const SECTIONS_TEAM = { impact_company: T('Team impact', 'השפעה על הקבוצה'), impact_stock: T('Table & season', 'טבלה ועונה') };
+const SECTIONS_FIELD = { impact_company: T('Impact on the field', 'השפעה על התחום'), impact_stock: T('Market impact', 'השפעה על השוק') };
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -31,15 +33,8 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
-function timeAgo(iso) {
-  const m = Math.round((Date.now() - new Date(iso)) / 60000);
-  if (m < 60) return `${Math.max(m, 1)}m ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
-}
 function patch(label) {
-  return el('span', `patch patch-${label}`, label.toUpperCase());
+  return el('span', `patch patch-${label}`, LABELS[label] || label.toUpperCase());
 }
 
 async function getJSON(url) {
@@ -52,30 +47,33 @@ async function getJSON(url) {
 async function showStory(id) {
   const { story } = await getJSON(`/api/stories?id=${encodeURIComponent(id)}`);
   const t = story.topics;
+  // "en" holds the sections in the reader's language (Hebrew falls back to English per field)
   const en = { ...story.sections.en };
-  // The model sometimes writes the Hebrew 'not enough info' in the English text
-  for (const k in en) if (en[k] === 'אין מספיק מידע') en[k] = 'Not enough information';
-  document.title = `${story.headline.en} · Unhyped`;
+  const NEI = T('Not enough information', 'אין מספיק מידע');
+  if (HE && story.sections.he) for (const k in story.sections.he) if (story.sections.he[k]) en[k] = story.sections.he[k];
+  for (const k in en) if (en[k] === 'אין מספיק מידע' || en[k] === 'Not enough information') en[k] = NEI;
+  const headline = pick(story.headline);
+  document.title = `${headline} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug})`);
   document.getElementById('back').href = `/?topic=${t.slug}`;
-  document.getElementById('top-title').textContent = `${t.name_en} · Story`;
+  document.getElementById('top-title').textContent = `${topicName(t)} · ${T('Story', 'כתבה')}`;
   status.textContent = '';
 
   const n = (story.sources || []).length;
   const meta = el('div', 'meta');
-  meta.append(patch(story.label), el('span', 'time', `${n} ${n === 1 ? 'source' : 'sources'} · ${timeAgo(story.updated_at)}`));
+  meta.append(patch(story.label), el('span', 'time', `${HE ? (n === 1 ? 'מקור אחד' : `${n} מקורות`) : `${n} ${n === 1 ? 'source' : 'sources'}`} · ${timeAgo(story.updated_at)}`));
 
   const bottom = el('section', 'bottom-line');
-  bottom.append(el('div', 'eyebrow', 'Bottom line'), el('p', '', en.bottom_line));
+  bottom.append(el('div', 'eyebrow', T('Bottom line', 'בשורה התחתונה')), el('p', '', en.bottom_line));
 
   // Importance + sentiment panel
   const gauges = el('div', 'gauges');
   const g1 = el('div', 'gauge');
-  g1.append(el('span', 'eyebrow', 'Importance'), el('b', '', `${story.importance} / 10`));
+  g1.append(el('span', 'eyebrow', T('Importance', 'חשיבות')), el('b', '', `${story.importance} / 10`));
   const g2 = el('div', 'gauge');
   const sent = story.sentiment || 'neutral';
   const color = sent === 'positive' ? 'var(--up)' : sent === 'negative' ? 'var(--down)' : 'var(--ink2)';
-  const sb = el('b', '', sent[0].toUpperCase() + sent.slice(1));
+  const sb = el('b', '', HE ? { positive: 'חיובי', negative: 'שלילי', neutral: 'ניטרלי' }[sent] : sent[0].toUpperCase() + sent.slice(1));
   sb.style.color = color;
   const strength = el('div', 'strength');
   for (let i = 0; i < 3; i++) {
@@ -84,7 +82,7 @@ async function showStory(id) {
     strength.append(seg);
   }
   strength.setAttribute('aria-label', `Intensity ${story.sentiment_strength || 1} of 3`);
-  g2.append(el('span', 'eyebrow', 'Sentiment'), sb, strength);
+  g2.append(el('span', 'eyebrow', T('Sentiment', 'סנטימנט')), sb, strength);
   gauges.append(g1, g2);
 
   const names = t.kind === 'sports_team' ? SECTIONS_TEAM : t.kind === 'field' ? SECTIONS_FIELD : {};
@@ -97,12 +95,12 @@ async function showStory(id) {
     d.append(sum);
     const body = el('div', 'section-body');
     if (key === 'bull_bear') {
-      const bull = el('p'); bull.append(el('span', 'label-inline', 'BULL'), en.bull_case);
-      const bear = el('p'); bear.append(el('span', 'label-inline', 'BEAR'), en.bear_case);
+      const bull = el('p'); bull.append(el('span', 'label-inline', T('BULL', 'שורי')), en.bull_case);
+      const bear = el('p'); bear.append(el('span', 'label-inline', T('BEAR', 'דובי')), en.bear_case);
       body.append(bull, bear);
     } else {
       body.append(el('p', '', en[key]));
-      if (key === 'impact_stock' && en.if_you_hold && en.if_you_hold !== 'Not relevant') {
+      if (key === 'impact_stock' && en.if_you_hold && en.if_you_hold !== 'Not relevant' && en.if_you_hold !== 'לא רלוונטי') {
         body.append(el('p', '', en.if_you_hold));
       }
     }
@@ -112,10 +110,10 @@ async function showStory(id) {
 
   const src = el('section', 'sources');
   const srcList = el('div', 'source-list');
-  src.append(el('div', 'eyebrow', 'Sources'), srcList);
+  src.append(el('div', 'eyebrow', T('Sources', 'מקורות')), srcList);
   for (const s of story.sources) {
     const a = el('a', 'source-link');
-    a.append(el('span', '', `${s.publisher || 'Source'}: ${s.title || s.url}`), el('span', '', '↗'));
+    a.append(el('span', '', `${s.publisher || T('Source', 'מקור')}: ${s.title || s.url}`), el('span', '', '↗'));
     a.href = s.url;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -123,9 +121,78 @@ async function showStory(id) {
   }
 
   const head = el('div', 'story-head');
-  head.append(meta, el('h1', 'story-title', story.headline.en));
+  head.append(meta, el('h1', 'story-title', headline), actions(story, en));
   view.replaceChildren(head, bottom, gauges, parts, src);
+  markRead(story.id);
   nextStory(story);
+}
+
+// ---------- Save / Listen / Share ----------
+const ICONS = {
+  save: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>',
+  listen: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>',
+};
+function actBtn(kind, label) {
+  const b = el('button', `act act-${kind}`);
+  b.type = 'button';
+  b.innerHTML = ICONS[kind];
+  b.append(el('span', '', label));
+  return b;
+}
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = el('div', 'toast', msg);
+  t.setAttribute('role', 'status');
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2200);
+}
+function actions(story, en) {
+  const bar = el('div', 'actions');
+  const summary = { id: story.id, slug: story.topics.slug, headline: story.headline, bottom_line: story.sections.en.bottom_line, bottom_line_he: story.sections.he && story.sections.he.bottom_line,
+    label: story.label, importance: story.importance, sources: story.sources, updated_at: story.updated_at };
+
+  const save = actBtn('save', isSaved(story.id) ? T('Saved', 'נשמר') : T('Save', 'שמירה'));
+  const paintSave = (on) => { save.classList.toggle('on', on); save.setAttribute('aria-pressed', String(on)); save.lastChild.textContent = on ? T('Saved', 'נשמר') : T('Save', 'שמירה'); };
+  paintSave(isSaved(story.id));
+  save.addEventListener('click', () => {
+    const on = toggleSave(summary); paintSave(on); tick(12);
+    save.classList.remove('pop'); void save.offsetWidth; save.classList.add('pop');
+    toast(on ? T('Saved. Find it in the Saved tab.', 'נשמר. תמצאו את זה בשמורים.') : T('Removed from Saved', 'הוסר מהשמורים'));
+  });
+  bar.append(save);
+
+  if ('speechSynthesis' in window) {
+    const listen = actBtn('listen', T('Listen', 'האזנה'));
+    const wave = el('span', 'wave');
+    for (let i = 0; i < 4; i++) wave.append(el('i'));
+    listen.append(wave);
+    const stop = () => { speechSynthesis.cancel(); listen.classList.remove('on'); listen.setAttribute('aria-pressed', 'false'); listen.children[1].textContent = T('Listen', 'האזנה'); };
+    listen.addEventListener('click', () => {
+      if (listen.classList.contains('on')) return stop();
+      const skip = new Set(['Not enough information', 'Not relevant', 'אין מספיק מידע', 'לא רלוונטי', '']);
+      const text = [headline, en.bottom_line, en.what_happened, en.why_it_matters, en.impact_stock]
+        .filter(x => x && !skip.has(x)).join('. ');
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = HE ? 'he-IL' : 'en-US'; u.rate = 1.02;
+      u.onend = u.onerror = stop;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      listen.classList.add('on'); listen.setAttribute('aria-pressed', 'true'); listen.children[1].textContent = T('Stop', 'עצירה'); tick();
+    });
+    addEventListener('pagehide', () => speechSynthesis.cancel());
+    bar.append(listen);
+  }
+
+  const share = actBtn('share', T('Share', 'שיתוף'));
+  share.addEventListener('click', async () => {
+    const data = { title: headline, text: `${en.bottom_line}\n\nvia Unhyped`, url: location.href };
+    try {
+      if (navigator.share) await navigator.share(data);
+      else { await navigator.clipboard.writeText(`${headline}\n${location.href}`); toast(T('Link copied', 'הקישור הועתק')); }
+    } catch (err) { if (err.name !== 'AbortError') toast(T('Could not share', 'לא הצלחנו לשתף')); }
+  });
+  bar.append(share);
+  return bar;
 }
 
 // "Up next": the next story in the same topic, so reading flows without going back
@@ -140,8 +207,8 @@ async function nextStory(story) {
     a.href = `story.html?id=${nxt.id}`;
     const m = el('div', 'meta');
     m.append(patch(nxt.label), el('span', 'time', timeAgo(nxt.updated_at)));
-    a.append(m, el('h3', 'card-title', nxt.headline.en), el('p', 'card-text clamp2', nxt.bottom_line || ''));
-    wrap.append(el('div', 'eyebrow', `Up next in ${story.topics.name_en}`), a);
+    a.append(m, el('h3', 'card-title', pick(nxt.headline)), el('p', 'card-text clamp2', (HE && nxt.bottom_line_he) || nxt.bottom_line || ''));
+    wrap.append(el('div', 'eyebrow', T(`Up next in ${story.topics.name_en}`, `הבא ב${topicName(story.topics)}`)), a);
     view.append(wrap);
   } catch (err) { console.warn('no next story', err.message); }
 }
@@ -151,5 +218,5 @@ const topic = params.get('topic');
 if (!id) location.replace(topic ? `/?topic=${encodeURIComponent(topic)}` : '/');
 (id ? showStory(id) : Promise.resolve()).catch(err => {
   console.error(err);
-  status.textContent = 'Could not load. Try again in a minute.';
+  status.textContent = T('Could not load. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.');
 });
