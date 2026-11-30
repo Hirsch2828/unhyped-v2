@@ -8,7 +8,7 @@ import { saved, isSaved, isRead } from './library.js';
 import { priceChart } from './chart.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
-import { signedIn, pull, accountBox, pendingToast } from './account.js';
+import { signedIn, pull, accountBox, pendingToast, openSheet, accountEmail } from './account.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -192,43 +192,31 @@ function setupFeed(prefs) {
   }
   const g1 = group('default', T('Default topic', 'נושא ראשי'),
     prefs.topics.map(s => [s, topicName(topicBySlug(s)), s]), def, v => { def = v; });
-  const emailBox = el('label', 'search email-box');
-  const email = el('input');
-  email.type = 'email'; email.autocomplete = 'email'; email.inputMode = 'email';
-  email.placeholder = T('Your email for alerts', 'המייל שלכם להתראות');
-  email.setAttribute('aria-label', email.placeholder);
-  email.value = prefs.email || '';
-  emailBox.append(email);
-  const showEmail = () => { emailBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
+  // alerts are for account holders: signed in -> show where they go; guest -> offer a free account
+  const alertBox = el('div', 'alert-box');
+  const note = el('p', 'muted small', T('One short email, only when it matters. Unsubscribe anytime.', 'מייל קצר, רק כשזה חשוב. אפשר להסיר בכל רגע.'));
+  const save = () => { const p = { topics: prefs.topics, default: def, notify }; store.set(PREFS, p); dispatchEvent(new Event('unhyped:sync')); return p; };
+  if (signedIn()) {
+    alertBox.append(el('p', 'small', T(`Alerts go to ${accountEmail() || 'your account email'}.`, `ההתראות יגיעו אל ${accountEmail() || 'המייל של החשבון'}.`)));
+  } else {
+    const b = el('button', 'account-btn', T('Create a free account for alerts', 'פתיחת חשבון חינמי להתראות'));
+    b.type = 'button';
+    b.addEventListener('click', () => { save(); history.replaceState(null, '', `/?topic=${def}`); openSheet({ reason: 'alerts' }); });
+    alertBox.append(el('p', 'small', T('Email alerts need a free account, so they reach only you.', 'התראות במייל דורשות חשבון חינמי, כדי שיגיעו רק אליכם.')), b);
+  }
+  const showEmail = () => { alertBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
   const g2 = group('notify', T('Email alerts', 'התראות במייל'),
     [['off', T('Off', 'כבוי')], ['important', T('Only big news (8+)', 'רק חדשות גדולות (8+)')], ['all', T('Every new story', 'כל כתבה חדשה')]], notify, v => { notify = v; showEmail(); });
-  const note = el('p', 'muted small', T('One short email, only when it matters. Unsubscribe anytime.', 'מייל קצר, רק כשזה חשוב. אפשר להסיר בכל רגע.'));
   showEmail();
 
   const go = el('button', 'btn-primary', T('Open Unhyped →', 'לפתיחת Unhyped ←'));
-  go.addEventListener('click', async () => {
-    const mail = email.value.trim();
-    if (notify !== 'off' && mail) {
-      if (!email.checkValidity()) { email.focus(); return; }
-      go.disabled = true;
-      try {
-        const r = await fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: mail, topics: prefs.topics, level: notify, lang: HE ? 'he' : 'en' }) });
-        if (!r.ok) throw new Error((await r.json()).error);
-      } catch (err) {
-        go.disabled = false;
-        note.textContent = err.message || T('Could not save the email. Try again.', 'לא הצלחנו לשמור את המייל. נסו שוב.');
-        return;
-      }
-    }
-    const p = { topics: prefs.topics, default: def, notify, email: notify !== 'off' ? mail : '' };
-    store.set(PREFS, p);
-    dispatchEvent(new Event('unhyped:sync'));
+  go.addEventListener('click', () => {
+    const p = save();
     history.replaceState(null, '', `/?topic=${def}`);
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, emailBox, note, go);
+  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, alertBox, note, go);
 }
 
 // ---------- screen 3: section ----------

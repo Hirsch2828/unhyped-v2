@@ -526,3 +526,5 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .add-opt span { color: var(--ink2); font-size: 13px; }
 .add-opt:disabled { opacity: 0.5; }
 .pick[hidden] { display: none; }
+.alert-box { display: grid; gap: 10px; justify-items: start; margin: 4px 0 8px; } .alert-box p { margin: 0; color: var(--ink2); }
+.alert-box[hidden] { display: none; }
