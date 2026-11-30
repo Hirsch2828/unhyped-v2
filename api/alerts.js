@@ -1,8 +1,8 @@
 import { supabase } from '../lib/supabase.js';
 
 // POST /api/alerts  (called by n8n at the end of every hourly run, header x-alerts-secret)
-// Finds new stories not yet alerted, emails each subscriber who follows that topic, via Resend.
-// "important" subscribers get stories with importance >= 8; "all" subscribers get every new story.
+// Finds new stories not yet alerted and emails each account holder who follows that topic, via Resend.
+// notify "important" gets stories with importance >= 8; "all" gets every new story; "off" gets nothing.
 // Needs Vercel env: RESEND_API_KEY, ALERTS_SECRET, ALERTS_FROM (e.g. "Unhyped <alerts@yourdomain>").
 const SITE = 'https://unhyped-v2.vercel.app';
 const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,8 +22,13 @@ export default async function handler(req, res) {
     if (error) throw error;
     if (!stories.length) return res.status(200).json({ ok: true, sent: 0 });
 
-    const { data: subs, error: sErr } = await supabase.from('subscribers').select('email, topics, level, lang, token');
+    const { data: profiles, error: sErr } = await supabase.from('profiles').select('user_id, topics, notify, lang, unsub_token').neq('notify', 'off');
     if (sErr) throw sErr;
+    const { data: users, error: uErr } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+    if (uErr) throw uErr;
+    const emailOf = new Map(users.users.map(u => [u.id, u.email]));
+    const subs = profiles.filter(p => emailOf.get(p.user_id))
+      .map(p => ({ email: emailOf.get(p.user_id), topics: p.topics || [], level: p.notify, lang: p.lang, token: p.unsub_token }));
 
     let sent = 0;
     for (const sub of subs) {

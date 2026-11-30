@@ -81,7 +81,7 @@ function render() {
   out.type = 'button';
   out.addEventListener('click', async () => { await sb.auth.signOut(); login(); });
   const left = el('div');
-  left.append(el('div', 'logo', 'Unhyped'), el('div', 'admin-sub', `Admin · ${subs} email subscriber${subs === 1 ? '' : 's'}`));
+  left.append(el('div', 'logo', 'Unhyped'), el('div', 'admin-sub', `Admin · ${subs} account${subs === 1 ? "" : "s"} with email alerts`));
   head.append(left, out);
 
   const tabs = el('div', 'seg admin-tabs');

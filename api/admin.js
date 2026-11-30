@@ -38,7 +38,7 @@ export default async function handler(req, res) {
         const since = new Date(Date.now() - 864e5).toISOString();
         const { data: recent, error: e2 } = await supabase.from('stories').select('topic_id, hidden').gte('created_at', since);
         if (e2) throw e2;
-        const { count: subs } = await supabase.from('subscribers').select('id', { count: 'exact', head: true });
+        const { count: subs } = await supabase.from('profiles').select('user_id', { count: 'exact', head: true }).neq('notify', 'off');
         for (const t of topics) {
           const mine = recent.filter(s => s.topic_id === t.id);
           t.stories_24h = mine.length;

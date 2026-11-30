@@ -23,6 +23,7 @@ function client() {
     .then(m => m.createClient(URL_, KEY));
   return sbP;
 }
+export const accountEmail = () => get('unhyped.account', {}).email || '';
 export const signedIn = () => { try { return !!localStorage.getItem(SESSION_KEY); } catch { return false; } };
 
 async function api(method, body) {
@@ -122,7 +123,8 @@ export function openSheet({ reason } = {}) {
   function paint() {
     title.textContent = mode === 'up' ? T('Keep your stories everywhere', 'הסיפורים שלכם בכל מכשיר') : T('Welcome back', 'ברוכים השבים');
     sub.textContent = mode === 'up'
-      ? (reason === 'save' ? T('Saved on this phone. Create a free account to keep your saved stories and topics on every device.', 'נשמר בטלפון הזה. פתחו חשבון חינמי כדי שהשמורים והנושאים יחכו לכם בכל מכשיר.')
+      ? (reason === 'alerts' ? T('Alerts go to this email, only when it matters. Your topics and saved stories sync too.', 'ההתראות יגיעו למייל הזה, רק כשזה חשוב. גם הנושאים והשמורים יסתנכרנו.')
+        : reason === 'save' ? T('Saved on this phone. Create a free account to keep your saved stories and topics on every device.', 'נשמר בטלפון הזה. פתחו חשבון חינמי כדי שהשמורים והנושאים יחכו לכם בכל מכשיר.')
         : T('Create a free account to keep your saved stories and topics on every device.', 'פתחו חשבון חינמי כדי שהשמורים והנושאים יחכו לכם בכל מכשיר.'))
       : T('Sign in to bring your topics and saved stories to this device.', 'התחברו כדי להביא את הנושאים והשמורים למכשיר הזה.');
     go.textContent = mode === 'up' ? T('Create account', 'פתיחת חשבון') : T('Sign in', 'התחברות');
