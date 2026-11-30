@@ -2,6 +2,7 @@
 // Preferences live in this browser only (localStorage). No signup.
 import { icon } from './icons.js';
 import { themeButton } from './theme.js';
+import { island, depth, mood } from './fx.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -34,12 +35,12 @@ async function getJSON(url) {
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
-function header(liveText) {
+function header(center) {
   const h = el('header', 'top');
   const logo = el('span', 'logo', 'unhyped');
   logo.append(el('i', '', '.'));
   h.append(logo);
-  if (liveText) { const l = el('span', 'live'); l.append(el('b'), liveText); h.append(l); }
+  if (center) h.append(center, el('span', 'top-spacer'));
   return h;
 }
 function bars(n) {
@@ -248,7 +249,7 @@ async function section(prefs, slug) {
   const skel = el('div', 'story-list');
   skel.append(el('div', 'skel lead'), el('div', 'skel'), el('div', 'skel'));
   body.append(skel);
-  const head = header();
+  const head = header(island({ timeAgo }));
   const chrome = el('div', 'chrome');
   chrome.append(head, tabs);
   const block = el('div', 'topic-block');
@@ -263,9 +264,16 @@ async function section(prefs, slug) {
   try {
     const { stories, topic: info } = await getJSON(`/api/stories?topic=${slug}`);
     if (!document.body.contains(body)) return; // user switched tab meanwhile
-    if (info && info.last_run_at) head.replaceWith(header(`Updated ${timeAgo(info.last_run_at)}`));
-    const today = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5).length;
-    eyebrow.textContent = `Following · ${today} ${today === 1 ? 'story' : 'stories'} today`;
+    const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
+    const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
+    head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
+    const today = day.length;
+    eyebrow.textContent = `${today} ${today === 1 ? 'story' : 'stories'} today`;
+    if (stories.length) {
+      const m = mood(stories);
+      const chip = el('span', `mood-chip mood-${m}`, `Mood ${m}`);
+      eyebrow.append(chip);
+    } else delete document.body.dataset.mood;
     const fresh = base ? stories.filter(s => s.updated_at > base) : stories;
     const older = base ? stories.filter(s => s.updated_at <= base) : [];
     fresh.sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
@@ -308,6 +316,7 @@ function alertBox(msg) {
 }
 
 document.getElementById('theme-slot').replaceWith(themeButton());
+depth(app);
 
 // Swipe left / right on the section to move to the next / previous topic
 let touch = null;
