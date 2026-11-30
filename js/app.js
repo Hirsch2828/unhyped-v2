@@ -6,6 +6,8 @@ import { island, depth, mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
 import { saved, isSaved, isRead } from './library.js';
 import { priceChart } from './chart.js';
+import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
+import { swipeCards, pullToRefresh } from './gestures.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -24,14 +26,7 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
-function timeAgo(iso) {
-  const m = Math.round((Date.now() - new Date(iso)) / 60000);
-  if (m < 60) return `${Math.max(m, 1)}m ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
-}
-function patch(label) { return el('span', `patch patch-${label}`, label.toUpperCase()); }
+function patch(label) { return el('span', `patch patch-${label}`, LABELS[label] || label.toUpperCase()); }
 async function getJSON(url) {
   const res = await fetch(url);
   const data = await res.json();
@@ -43,7 +38,7 @@ function header(center) {
   const logo = el('span', 'logo', 'unhyped');
   logo.append(el('i', '', '.'));
   h.append(logo);
-  if (center) h.append(center, el('span', 'top-spacer'));
+  h.append(center || el('span'), langButton());
   return h;
 }
 function bars(n) {
@@ -60,18 +55,18 @@ const topicBySlug = (s) => TOPICS.find(t => t.slug === s);
 function pickTopics(prefs) {
   nav.hidden = true;
   const chosen = new Set(prefs?.topics || []);
-  const title = el('h1', '', 'What do you follow?');
-  const sub = el('p', 'muted', `Choose up to ${MAX} topics`);
+  const title = el('h1', '', T('What do you follow?', 'מה מעניין אותך?'));
+  const sub = el('p', 'muted', T(`Choose up to ${MAX} topics`, `בחרו עד ${MAX} נושאים`));
 
   const search = el('label', 'search');
   search.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
   const input = el('input');
-  input.type = 'search'; input.placeholder = 'Find a topic'; input.setAttribute('aria-label', 'Find a topic');
+  input.type = 'search'; input.placeholder = T('Find a topic', 'חיפוש נושא'); input.setAttribute('aria-label', input.placeholder);
   search.append(input);
 
   const list = el('ul', 'pick-list');
   const count = el('p', 'count');
-  const go = el('button', 'btn-primary', 'Continue →');
+  const go = el('button', 'btn-primary', T('Continue →', 'המשך ←'));
 
   function refresh() {
     count.textContent = `${chosen.size} / ${MAX} selected`;
@@ -115,7 +110,7 @@ function setupFeed(prefs) {
   nav.hidden = true;
   const top = el('header', 'top');
   const back = el('button', 'back', '←');
-  back.setAttribute('aria-label', 'Back');
+  back.setAttribute('aria-label', T('Back', 'חזרה'));
   back.addEventListener('click', () => pickTopics(prefs));
   const logo = el('span', 'logo', 'unhyped'); logo.append(el('i', '', '.'));
   top.append(back, logo, el('span', 'top-spacer'));
@@ -139,13 +134,13 @@ function setupFeed(prefs) {
     }
     return fs;
   }
-  const g1 = group('default', 'Default topic',
-    prefs.topics.map(s => [s, topicBySlug(s).name_en, s]), def, v => { def = v; });
-  const g2 = group('notify', 'Notifications',
-    [['off', 'Off'], ['important', 'Important only'], ['all', 'All new stories']], notify, v => { notify = v; });
-  const note = el('p', 'muted small', 'Email alerts are coming soon. We’ll save your choice.');
+  const g1 = group('default', T('Default topic', 'נושא ראשי'),
+    prefs.topics.map(s => [s, topicName(topicBySlug(s)), s]), def, v => { def = v; });
+  const g2 = group('notify', T('Notifications', 'התראות'),
+    [['off', T('Off', 'כבוי')], ['important', T('Important only', 'רק חשוב')], ['all', T('All new stories', 'כל כתבה חדשה')]], notify, v => { notify = v; });
+  const note = el('p', 'muted small', T('We’ll email you only when it really matters.', 'נשלח מייל רק כשזה באמת חשוב.'));
 
-  const go = el('button', 'btn-primary', 'Open Unhyped →');
+  const go = el('button', 'btn-primary', T('Open Unhyped →', 'לפתיחת Unhyped ←'));
   go.addEventListener('click', () => {
     const p = { topics: prefs.topics, default: def, notify };
     store.set(PREFS, p);
@@ -153,7 +148,7 @@ function setupFeed(prefs) {
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', 'Set up your feed'), g1, g2, note, go);
+  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, note, go);
 }
 
 // ---------- screen 3: section ----------
@@ -177,12 +172,13 @@ function baselineFor(slug) {
 function storyCard(s, lead) {
   const a = el('a', lead ? 'story-card lead' : 'story-card');
   a.href = `story.html?id=${s.id}`;
+  a._story = { ...s, slug: s.slug || (CURRENT && CURRENT.slug) };
   if (isRead(s.id)) a.classList.add('read');
   if (isSaved(s.id)) a.classList.add('saved');
   const meta = el('div', 'meta');
   const n = (s.sources || []).length;
-  meta.append(patch(s.label), el('span', 'time', `${n === 1 ? '1 source · ' : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
-  a.append(meta, el('h3', 'card-title', s.headline.en), el('p', 'card-text clamp2', s.bottom_line || ''));
+  meta.append(patch(s.label), el('span', 'time', `${n === 1 ? T('1 source · ', 'מקור אחד · ') : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
+  a.append(meta, el('h3', 'card-title', pick(s.headline)), el('p', 'card-text clamp2', (HE && s.bottom_line_he) || s.bottom_line || ''));
   return a;
 }
 
@@ -266,7 +262,7 @@ async function section(prefs, slug) {
   const tabs = el('div', 'seg');
   tabs.setAttribute('role', 'tablist');
   for (const s of prefs.topics) {
-    const b = el('button', 'tab', topicBySlug(s)?.name_en || s);
+    const b = el('button', 'tab', topicName(topicBySlug(s)) || s);
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
@@ -274,11 +270,11 @@ async function section(prefs, slug) {
     tabs.append(b);
   }
 
-  const eyebrow = el('div', 'eyebrow', 'Following');
+  const eyebrow = el('div', 'eyebrow', T('Following', 'במעקב'));
   const titleRow = el('div', 'topic-title');
   const name = el('h1', 'topic-name');
   name.innerHTML = `<span class="topic-icon">${icon(slug, 28)}</span>`;
-  name.append(t.name_en);
+  name.append(topicName(t));
   const quoteSlot = el('span');
   titleRow.append(name, quoteSlot);
   const rangeSlot = el('div');
@@ -307,7 +303,7 @@ async function section(prefs, slug) {
     const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
     head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
     const today = day.length;
-    eyebrow.textContent = `${today} ${today === 1 ? 'story' : 'stories'} today`;
+    eyebrow.textContent = T(`${nStories(today)} today`, `${nStories(today)} היום`);
     const brief = pickBrief(stories);
     if (brief.length) {
       const i = prefs.topics.indexOf(slug);
@@ -316,7 +312,7 @@ async function section(prefs, slug) {
       btn.type = 'button';
       btn.innerHTML = '<span class="catchup-play" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></span>';
       const txt = el('span', 'catchup-text');
-      txt.append(el('b', '', 'Catch me up'), el('span', '', `${brief.length} ${brief.length === 1 ? 'story' : 'stories'} · ${brief.length * 7} sec`));
+      txt.append(el('b', '', T('Catch me up', 'תעדכן אותי')), el('span', '', T(`${nStories(brief.length)} · ${brief.length * 7} sec`, `${nStories(brief.length)} · ${brief.length * 7} שניות`)));
       const dots = el('span', 'catchup-dots');
       for (const st of brief) { const d = el('i'); d.style.height = `${6 + st.importance * 1.6}px`; dots.append(d); }
       btn.append(txt, dots);
@@ -325,7 +321,7 @@ async function section(prefs, slug) {
     }
     if (stories.length) {
       const m = mood(stories);
-      const chip = el('span', `mood-chip mood-${m}`, `Mood ${m}`);
+      const chip = el('span', `mood-chip mood-${m}`, T(`Mood ${m}`, `אווירה ${{ positive: 'חיובית', negative: 'שלילית', mixed: 'מעורבת' }[m]}`));
       eyebrow.append(chip);
     } else delete document.body.dataset.mood;
     const fresh = base ? stories.filter(s => s.updated_at > base) : stories;
@@ -337,24 +333,24 @@ async function section(prefs, slug) {
       h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
       return h;
     };
-    const parts = [secHead(base ? 'Since your last visit' : 'Latest', fresh.length ? `${fresh.length} new` : '')];
+    const parts = [secHead(base ? T('Since your last visit', 'מאז הביקור האחרון') : T('Latest', 'אחרונות'), fresh.length ? T(`${fresh.length} new`, `${fresh.length} חדשות`) : '')];
     if (fresh.length) {
       const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {
       const empty = el('div', 'empty');
       empty.innerHTML = `<svg width="64" height="56" viewBox="0 0 64 56" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="8" y="4" width="48" height="36" rx="3"/><rect x="14" y="10" width="36" height="22"/><path d="M24 40v6h16v-6M16 52h32"/><path d="M22 21h4M38 21h4M28 26c2 1.5 6 1.5 8 0"/></svg>`;
-      empty.append(el('p', 'empty-title', 'Nothing important new'),
-        el('p', 'muted small', stories.length ? 'You’re up to date. Older stories are below.' : 'No stories on this topic yet. Check back soon.'));
+      empty.append(el('p', 'empty-title', T('Nothing important new', 'אין משהו חשוב חדש')),
+        el('p', 'muted small', stories.length ? T('You’re up to date. Older stories are below.', 'אתם מעודכנים. כתבות קודמות למטה.') : T('No stories on this topic yet. Check back soon.', 'עדיין אין כתבות בנושא. בדקו שוב בקרוב.')));
       parts.push(empty);
     }
     if (older.length) {
-      parts.push(secHead('Earlier', `${older.length}`, 'earlier'));
+      parts.push(secHead(T('Earlier', 'קודם'), `${older.length}`, 'earlier'));
       const l = el('div', 'story-list'); older.forEach(s => l.append(storyCard(s))); parts.push(l);
     }
     body.replaceChildren(...parts);
   } catch (err) {
     console.error(err);
-    body.replaceChildren(el('p', 'muted', 'Could not load stories. Try again in a minute.'));
+    body.replaceChildren(el('p', 'muted', T('Could not load stories. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));
   }
 }
 
@@ -368,8 +364,8 @@ function savedScreen() {
   const chrome = el('div', 'chrome');
   chrome.append(header());
   const list = saved();
-  const h = el('h1', '', 'Saved');
-  const sub = el('p', 'muted', list.length ? `${list.length} ${list.length === 1 ? 'story' : 'stories'}, kept on this device` : '');
+  const h = el('h1', '', T('Saved', 'שמורים'));
+  const sub = el('p', 'muted', list.length ? T(`${nStories(list.length)}, kept on this device`, `${nStories(list.length)}, שמורות במכשיר הזה`) : '');
   const parts = [chrome, h, sub];
   if (list.length) {
     const l = el('div', 'story-list');
@@ -378,7 +374,7 @@ function savedScreen() {
   } else {
     const empty = el('div', 'empty');
     empty.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>';
-    empty.append(el('p', 'empty-title', 'Nothing saved yet'), el('p', 'muted small', 'Tap Save on any story to keep it here.'));
+    empty.append(el('p', 'empty-title', T('Nothing saved yet', 'עוד לא שמרתם כלום')), el('p', 'muted small', T('Tap Save on any story, or swipe a card right.', 'לחצו ״שמירה״ בכתבה, או החליקו כרטיס ימינה.')));
     parts.push(empty);
   }
   app.replaceChildren(...parts);
@@ -389,6 +385,19 @@ function savedScreen() {
 
 document.getElementById('theme-slot').replaceWith(themeButton());
 depth(app);
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = el('div', 'toast', msg);
+  t.setAttribute('role', 'status');
+  document.body.append(t);
+  setTimeout(() => t.remove(), 1800);
+}
+swipeCards(app, { onToast: toast });
+if (HE) {
+  const names = { home: 'בית', topics: 'נושאים', saved: 'שמורים' };
+  nav.querySelectorAll('a').forEach(l => { l.lastChild.textContent = names[l.dataset.tab]; });
+}
+pullToRefresh(() => CURRENT ? section(CURRENT.prefs, CURRENT.slug) : Promise.resolve());
 
 // Swipe left / right on the section to move to the next / previous topic
 let touch = null;
@@ -398,7 +407,7 @@ app.addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
   touch = null;
   if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
-  if (e.target.closest('.seg')) return; // the tabs row scrolls sideways itself
+  if (e.target.closest('.seg, .story-card, .chart-svg')) return; // these handle their own sideways moves
   const list = CURRENT.prefs.topics, i = list.indexOf(CURRENT.slug);
   const next = list[i + (dx < 0 ? 1 : -1)];
   if (next) goTopic(CURRENT.prefs, next);
@@ -409,7 +418,7 @@ async function start() {
     ({ topics: TOPICS } = await getJSON('/api/stories?topics=1'));
   } catch (err) {
     console.error(err);
-    app.replaceChildren(header(), el('p', 'muted', 'Could not load topics. Try again in a minute.'));
+    app.replaceChildren(header(), el('p', 'muted', T('Could not load topics. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));
     return;
   }
   const params = new URLSearchParams(location.search);

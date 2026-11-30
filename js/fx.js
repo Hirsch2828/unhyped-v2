@@ -1,3 +1,4 @@
+import { T, LABELS } from './i18n.js';
 // Design v4 effects: Dynamic Island, depth tilt, mood sky. Plain DOM, no libraries.
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -18,19 +19,19 @@ export function island({ updated, top, timeAgo }) {
   isl.setAttribute('aria-expanded', 'false');
 
   const pill = el('span', 'island-pill');
-  pill.append(el('b', 'island-dot'), el('span', 'island-text', updated ? `Live · ${timeAgo(updated)}` : 'Live'));
+  pill.append(el('b', 'island-dot'), el('span', 'island-text', updated ? `${T('Live', 'חי')} · ${timeAgo(updated)}` : T('Live', 'חי')));
   if (top) pill.append(el('span', 'island-imp', String(top.importance)));
-  isl.setAttribute('aria-label', updated ? `Updated ${timeAgo(updated)}. Show top story` : 'Live');
+  isl.setAttribute('aria-label', updated ? T(`Updated ${timeAgo(updated)}. Show top story`, `עודכן ${timeAgo(updated)}. הצגת הכתבה המובילה`) : T('Live', 'חי'));
 
   const panel = el('span', 'island-panel');
   if (top) {
     const row = el('span', 'island-row');
-    row.append(el('span', `island-label is-${top.label}`, top.label.toUpperCase()), el('span', 'island-time', timeAgo(top.updated_at)));
+    row.append(el('span', `island-label is-${top.label}`, LABELS[top.label] || top.label.toUpperCase()), el('span', 'island-time', timeAgo(top.updated_at)));
     const meter = el('span', 'island-meter');
     for (let i = 0; i < 10; i++) meter.append(el('i', i < top.importance ? 'f' : ''));
     row.append(meter);
-    const head = el('span', 'island-head', top.headline.en);
-    const go = el('a', 'island-go', 'Open story');
+    const head = el('span', 'island-head', T(top.headline.en, top.headline.he || top.headline.en));
+    const go = el('a', 'island-go', T('Open story', 'לכתבה'));
     go.href = `story.html?id=${top.id}`;
     go.addEventListener('click', e => e.stopPropagation());
     panel.append(row, head, go);

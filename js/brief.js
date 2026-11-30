@@ -1,6 +1,7 @@
 // "Catch me up": a full-screen, story-style briefing of a topic's top stories.
 // Tap right = next, tap left = back, hold = pause, swipe down or Esc = close.
 import { tick } from './library.js';
+import { T, HE, LABELS, topicName, stories as nStories } from './i18n.js';
 
 const SLIDE_MS = 7000;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,7 +25,7 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
   const root = el('div', 'brief');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', `${topic.name_en} briefing`);
+  root.setAttribute('aria-label', `${topicName(topic)} ${T('briefing', 'תדריך')}`);
 
   const bars = el('div', 'brief-bars');
   const total = stories.length + 1; // + the "caught up" end card
@@ -32,10 +33,10 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
   for (let i = 0; i < total; i++) { const b = el('span', 'brief-bar'); const f = el('i'); b.append(f); bars.append(b); fills.push(f); }
 
   const top = el('div', 'brief-top');
-  const title = el('span', 'brief-title', `${topic.name_en} · Catch me up`);
+  const title = el('span', 'brief-title', `${topicName(topic)} · ${T('Catch me up', 'תעדכן אותי')}`);
   const close = el('button', 'brief-close');
   close.type = 'button';
-  close.setAttribute('aria-label', 'Close briefing');
+  close.setAttribute('aria-label', T('Close briefing', 'סגירת התדריך'));
   close.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   top.append(title, close);
 
@@ -52,30 +53,30 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
     if (idx < stories.length) {
       const st = stories[idx];
       const meta = el('div', 'brief-meta');
-      meta.append(el('span', `patch patch-${st.label}`, st.label.toUpperCase()), el('span', 'brief-time', timeAgo(st.updated_at)));
+      meta.append(el('span', `patch patch-${st.label}`, LABELS[st.label] || st.label.toUpperCase()), el('span', 'brief-time', timeAgo(st.updated_at)));
       const meter = el('span', 'brief-meter');
       meter.setAttribute('aria-label', `Importance ${st.importance} of 10`);
       for (let k = 0; k < 10; k++) meter.append(el('i', k < st.importance ? 'f' : ''));
       meta.append(meter);
       const n = el('div', 'brief-num', `${idx + 1}/${stories.length}`);
-      const h = el('h2', 'brief-head', st.headline.en);
-      const p = el('p', 'brief-text', st.bottom_line || '');
-      const go = el('a', 'brief-go', 'Read the full story');
+      const h = el('h2', 'brief-head', HE && st.headline.he ? st.headline.he : st.headline.en);
+      const p = el('p', 'brief-text', (HE && st.bottom_line_he) || st.bottom_line || '');
+      const go = el('a', 'brief-go', T('Read the full story', 'לכתבה המלאה'));
       go.href = `story.html?id=${st.id}`;
       s.append(n, meta, h, p, go);
     } else {
       s.classList.add('end');
       const check = el('div', 'brief-check');
       check.innerHTML = '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-      s.append(check, el('h2', 'brief-head', 'You’re caught up'),
-        el('p', 'brief-text', `${stories.length} ${stories.length === 1 ? 'story' : 'stories'} on ${topic.name_en}, in about ${Math.max(1, Math.round(stories.length * 7 / 60 * 2) / 2)} min.`));
+      s.append(check, el('h2', 'brief-head', T('You’re caught up', 'אתם מעודכנים')),
+        el('p', 'brief-text', T(`${nStories(stories.length)} on ${topic.name_en}, in about ${Math.max(1, Math.round(stories.length * 7 / 60 * 2) / 2)} min.`, `${nStories(stories.length)} על ${topicName(topic)}, בערך ${Math.max(1, Math.round(stories.length * 7 / 60 * 2) / 2)} דקות.`)));
       if (next) {
-        const b = el('button', 'brief-go', `Next: ${next.name_en}`);
+        const b = el('button', 'brief-go', T(`Next: ${next.name_en}`, `הבא: ${topicName(next)}`));
         b.type = 'button';
         b.addEventListener('click', e => { e.stopPropagation(); shut(); onNext && onNext(next.slug); });
         s.append(b);
       }
-      const done = el('button', 'brief-done', 'Done');
+      const done = el('button', 'brief-done', T('Done', 'סיום'));
       done.type = 'button';
       done.addEventListener('click', e => { e.stopPropagation(); shut(); });
       s.append(done);
@@ -119,7 +120,8 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
     if (dy > 90) return shut();
     if (!wasHold && dt < 400) {
       const left = e.clientX < innerWidth * 0.3;
-      show(i + (left ? -1 : 1), left ? -1 : 1);
+      const back = HE ? e.clientX > innerWidth * 0.7 : left;
+      show(i + (back ? -1 : 1), back ? -1 : 1);
     }
     down = null;
   });
@@ -127,8 +129,8 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
 
   function key(e) {
     if (e.key === 'Escape') shut();
-    else if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); show(i + 1); }
-    else if (e.key === 'ArrowLeft') show(i - 1, -1);
+    else if (e.key === (HE ? 'ArrowLeft' : 'ArrowRight') || e.key === ' ') { e.preventDefault(); show(i + 1); }
+    else if (e.key === (HE ? 'ArrowRight' : 'ArrowLeft')) show(i - 1, -1);
   }
   function vis() { document.hidden ? pause() : resume(); }
   close.addEventListener('click', shut);
