@@ -482,3 +482,4 @@ html, body { overflow-x: clip; }
 .search input:focus-visible { outline: none; }
 .search:focus-within { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; }
 .email-box + .muted { margin-top: 10px; }
+[dir="rtl"] .gauge:first-child b { direction: ltr; text-align: right; }
