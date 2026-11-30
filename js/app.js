@@ -174,7 +174,8 @@ function storyCard(s, lead) {
   const a = el('a', lead ? 'story-card lead' : 'story-card');
   a.href = `story.html?id=${s.id}`;
   const meta = el('div', 'meta');
-  meta.append(patch(s.label), el('span', 'time', timeAgo(s.updated_at)), bars(s.importance || 0));
+  const n = (s.sources || []).length;
+  meta.append(patch(s.label), el('span', 'time', `${n === 1 ? '1 source · ' : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
   a.append(meta, el('h3', 'card-title', s.headline.en), el('p', 'card-text clamp2', s.bottom_line || ''));
   return a;
 }

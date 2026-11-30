@@ -41,7 +41,7 @@ export default async function handler(req, res) {
 
       const { data, error } = await supabase
         .from('stories')
-        .select('id, headline, bottom_line:sections->en->>bottom_line, label, importance, updated_at')
+        .select('id, headline, bottom_line:sections->en->>bottom_line, label, importance, sources, updated_at')
         .eq('topic_id', t.id).eq('hidden', false)
         .order('updated_at', { ascending: false }).limit(50);
       if (error) throw error;

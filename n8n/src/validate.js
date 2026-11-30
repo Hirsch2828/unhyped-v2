@@ -49,7 +49,7 @@ $input.all().forEach((item, i) => {
   const body = {
     headline: s.headline,
     sections: { en: s.sections.en, he: s.sections.he, claims },
-    label: (s.label === 'report' && merged.length === 1) ? 'rumor' : s.label, // spec: single unofficial source = rumor
+    label: s.label, // AI decides; the app shows the source count next to the label
     sentiment: s.sentiment,
     sentiment_strength: strength,
     importance: g.importance,
