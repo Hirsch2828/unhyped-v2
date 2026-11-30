@@ -1,14 +1,19 @@
 // n8n Code node "Group stories" (mode: Run Once for All Items)
 // Parse Flash-Lite answer -> one item per story -> build the Flash writer request.
-const ctx = $('Collect RSS').first().json;
+// Runs once per topic: input item i = the filter answer for Collect RSS item i.
 const cfg = $('Config').first().json;
-const res = $input.first().json;
+const contexts = $('Collect RSS').all().map(i => i.json);
+const out = [];
 
+for (const [i, item] of $input.all().entries()) {
+const ctx = contexts[i];
+const res = item.json;
 let parsed;
 try {
   parsed = JSON.parse(res.candidates[0].content.parts[0].text);
 } catch (e) {
-  throw new Error('Filter model returned invalid JSON');
+  console.log('SKIPPED topic', ctx && ctx.topic && ctx.topic.slug, 'filter answer unreadable');
+  continue;
 }
 
 const byId = new Map(ctx.articles.map(a => [a.id, a]));
@@ -43,13 +48,34 @@ If an EXISTING story is given, update it with the new articles and keep facts th
 Return JSON only, in this shape:
 {"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_happened":"","why_it_matters":"","impact_company":"","impact_stock":"","if_you_hold":"","sentiment_note":"","bull_case":"","bear_case":"","analysts":""},"he":{"same 10 keys":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","source_url":""}]}`;
 
-const out = [];
+// Backup dedupe in code: if the AI missed that a group is about an existing story,
+// join it when the headlines share most of their important words.
+const STOP = new Set(['about','after','again','amid','with','from','into','over','that','this','than','their','they','will','would','could','says','said','report','reports','suggest','suggests','potential','new','talks'].concat(topic.name_en.toLowerCase().split(/\s+/)));
+const words = (t) => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9$% ]+/g, ' ').split(/\s+/).map(w => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)).filter(w => w.length > 3 && !STOP.has(w)));
+function closestStory(arts) {
+  const mine = words(arts.map(a => a.title).join(' '));
+  let best = null, bestScore = 0;
+  for (const st of ctx.recent) {
+    const theirs = words(st.headline && st.headline.en);
+    if (theirs.size < 2) continue;
+    let common = 0;
+    for (const w of theirs) if (mine.has(w)) common++;
+    const score = common / theirs.size;
+    if (common >= 2 && score > bestScore) { best = st; bestScore = score; }
+  }
+  return bestScore >= 0.6 ? best : null;
+}
+
 for (const g of (parsed.groups || [])) {
   const arts = (g.article_ids || []).map(id => byId.get(id)).filter(Boolean);
   if (arts.length === 0) continue;
   const importance = Math.max(1, Math.min(10, Math.round(Number(g.importance) || 1)));
   if (importance < minImportance) continue;
-  const existing = g.story_id ? recentById.get(g.story_id) : null;
+  let existing = g.story_id ? recentById.get(g.story_id) : null;
+  if (!existing) {
+    existing = closestStory(arts);
+    if (existing) console.log('joined by headline match:', existing.headline && existing.headline.en);
+  }
 
   const input = {
     articles: arts.map(a => ({ url: a.url, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at })),
@@ -69,6 +95,7 @@ for (const g of (parsed.groups || [])) {
       generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
     },
   } });
+}
 }
 console.log('groups kept', out.length);
 return out;
