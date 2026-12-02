@@ -75,7 +75,9 @@ async function showStory(id) {
 
   const n = (story.sources || []).length;
   const meta = el('div', 'meta');
-  meta.append(patch(story.label), el('span', 'time', `${HE ? (n === 1 ? 'מקור אחד' : `${n} מקורות`) : `${n} ${n === 1 ? 'source' : 'sources'}`} · ${timeAgo(story.updated_at)}`));
+  const jump = el('a', 'time src-jump', HE ? (n === 1 ? 'מקור אחד' : `${n} מקורות`) : `${n} ${n === 1 ? 'source' : 'sources'}`);
+  jump.href = '#sources';
+  meta.append(patch(story.label), jump, el('span', 'time', `· ${timeAgo(story.updated_at)}`));
 
   const why = has(en.label_reason) ? el('p', 'label-reason', en.label_reason) : null;
 
@@ -135,6 +137,7 @@ async function showStory(id) {
   }
 
   const src = el('section', 'sources');
+  src.id = 'sources';
   const srcList = el('div', 'source-list');
   src.append(el('div', 'eyebrow', T('Sources', 'מקורות')), srcList);
   story.sources.forEach((s, i) => {

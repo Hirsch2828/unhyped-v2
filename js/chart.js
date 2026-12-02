@@ -2,7 +2,7 @@
 // story markers on the line, and touch/mouse scrubbing that updates the price above.
 import { T, HE } from './i18n.js';
 const NS = 'http://www.w3.org/2000/svg';
-const H = 120, PAD_T = 14, PAD_B = 6;
+const H = 56, PAD_T = 6, PAD_B = 4;
 
 function svg(tag, attrs = {}) {
   const e = document.createElementNS(NS, tag);

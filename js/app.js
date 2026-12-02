@@ -45,7 +45,9 @@ function header(center) {
   const logo = el('span', 'logo', 'unhyped');
   logo.append(el('i', '', '.'));
   h.append(logo);
-  h.append(center || el('span'), langButton());
+  const right = el('div', 'top-actions');
+  right.append(langButton(), themeButton('icon-btn'));
+  h.append(center || el('span'), right);
   return h;
 }
 function bars(n) {
@@ -279,6 +281,8 @@ async function stockParts(t, quoteSlot, rangeSlot) {
     const opts = { priceEl, changeEl, onStory: id => { location.href = `story.html?id=${id}`; } };
     let ch = priceChart(c, opts);
     rangeSlot.replaceWith(ch.el);
+    const st = ch.el.querySelector('.chart-status'), stateEl = document.querySelector('.q-state');
+    if (st && stateEl) stateEl.replaceChildren(...st.childNodes);
     // Live: while the market is open, refresh the line and price every minute.
     if (c.state === 'open') {
       const handle = { mark: (l) => ch.mark(l) };
@@ -344,13 +348,16 @@ async function section(prefs, slug) {
     tabs.append(b);
   }
 
-  const eyebrow = el('div', 'eyebrow', T('Following', 'במעקב'));
+  // compact quote card (max 120px): name + state on one side, price + move on the other, sparkline below
+  const eyebrow = el('div', 'eyebrow q-state', T('Following', 'במעקב'));
   const titleRow = el('div', 'topic-title');
+  const nameCol = el('div', 'q-name');
   const name = el('h1', 'topic-name');
-  name.innerHTML = `<span class="topic-icon">${icon(slug, 28)}</span>`;
+  name.innerHTML = `<span class="topic-icon">${icon(slug, 20)}</span>`;
   name.append(topicName(t));
+  nameCol.append(name, eyebrow);
   const quoteSlot = el('span');
-  titleRow.append(name, quoteSlot);
+  titleRow.append(nameCol, quoteSlot);
   const rangeSlot = el('div');
 
   const body = el('div', 'section-list');
@@ -361,7 +368,9 @@ async function section(prefs, slug) {
   const chrome = el('div', 'chrome');
   chrome.append(head, tabs);
   const block = el('div', 'topic-block');
-  block.append(eyebrow, titleRow, rangeSlot);
+  const qcard = el('div', 'quote-card');
+  qcard.append(titleRow, rangeSlot);
+  block.append(qcard);
   app.replaceChildren(chrome, block, body);
   window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -377,7 +386,7 @@ async function section(prefs, slug) {
     const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
     head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
     const today = day.length;
-    eyebrow.textContent = T(`${nStories(today)} today`, `${nStories(today)} היום`);
+    if (!t.ticker) eyebrow.textContent = T(`${nStories(today)} today`, `${nStories(today)} היום`);
     const brief = pickBrief(stories);
     if (brief.length) {
       const i = prefs.topics.indexOf(slug);
@@ -469,7 +478,7 @@ function savedScreen() {
 
 // ---------- start ----------
 
-document.getElementById('theme-slot').replaceWith(themeButton());
+document.getElementById('theme-slot')?.remove(); // theme toggle now lives in the header
 function toast(msg) {
   document.querySelector('.toast')?.remove();
   const t = el('div', 'toast', msg);

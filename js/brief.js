@@ -41,7 +41,22 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
   top.append(title, close);
 
   const stage = el('div', 'brief-stage');
-  root.append(bars, top, stage);
+  // visible playback controls: previous / pause-play / next
+  const ctl = el('div', 'brief-ctl');
+  const ICON = {
+    prev: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+    next: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+    pause: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg>',
+    play: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+  };
+  const cbtn = (cls, label, html) => { const b = el('button', cls); b.type = 'button'; b.setAttribute('aria-label', label); b.innerHTML = html; return b; };
+  const bPrev = cbtn('brief-c', T('Previous story', 'הכתבה הקודמת'), ICON.prev);
+  const bPlay = cbtn('brief-c brief-play', T('Pause', 'השהיה'), ICON.pause);
+  const bNext = cbtn('brief-c', T('Next story', 'הכתבה הבאה'), ICON.next);
+  ctl.append(bPrev, bPlay, bNext);
+  const count = el('span', 'brief-count');
+  top.insertBefore(count, close);
+  root.append(bars, top, stage, ctl);
   document.body.append(root);
   document.documentElement.classList.add('brief-open');
   requestAnimationFrame(() => root.classList.add('in'));
@@ -77,7 +92,11 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
         b.addEventListener('click', e => { e.stopPropagation(); shut(); onNext && onNext(next.slug); });
         s.append(b);
       }
-      const done = el('button', 'brief-done', T('Done', 'סיום'));
+      const again = el('button', 'brief-done', T('Replay', 'מההתחלה'));
+      again.type = 'button';
+      again.addEventListener('click', e => { e.stopPropagation(); resume(); show(0, -1); });
+      s.append(again);
+      const done = el('button', 'brief-done', T('Back to feed', 'חזרה לפיד'));
       done.type = 'button';
       done.addEventListener('click', e => { e.stopPropagation(); shut(); });
       s.append(done);
@@ -91,6 +110,8 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
     const s = slide(i);
     s.style.setProperty('--dir', dir);
     stage.replaceChildren(s);
+    count.textContent = i < stories.length ? T(`${i + 1} of ${stories.length}`, `${i + 1} מתוך ${stories.length}`) : '';
+    bPrev.disabled = i === 0; bNext.disabled = i >= total - 1;
     elapsed = 0; start = performance.now();
     tick();
   }
@@ -103,8 +124,13 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
     }
     raf = requestAnimationFrame(frame);
   }
-  const pause = () => { if (!paused) { paused = true; elapsed += performance.now() - start; root.classList.add('paused'); } };
-  const resume = () => { if (paused) { paused = false; start = performance.now(); root.classList.remove('paused'); } };
+  const paint = () => { bPlay.innerHTML = paused ? ICON.play : ICON.pause; bPlay.setAttribute('aria-label', paused ? T('Play', 'הפעלה') : T('Pause', 'השהיה')); };
+  const pause = () => { if (!paused) { paused = true; elapsed += performance.now() - start; root.classList.add('paused'); paint(); } };
+  const resume = () => { if (paused) { paused = false; start = performance.now(); root.classList.remove('paused'); paint(); } };
+  bPrev.addEventListener('click', () => show(i - 1, -1));
+  bNext.addEventListener('click', () => show(i + 1));
+  bPlay.addEventListener('click', () => (paused ? resume() : pause()));
+  stage.addEventListener('click', e => { if (e.target.closest('.brief-go')) pause(); }); // opening the full story pauses on this slide
 
   // taps, hold, swipe down
   let down = null, held = 0;
@@ -148,6 +174,7 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
     prevFocus && prevFocus.focus && prevFocus.focus();
   }
 
+  if (reduce) pause(); // reduced motion: start paused, the reader moves on with the buttons
   show(0);
   close.focus();
   raf = requestAnimationFrame(frame);
