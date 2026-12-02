@@ -57,7 +57,7 @@ export default async function handler(req, res) {
         .from('stories')
         .select('id, headline, bottom_line:sections->en->>bottom_line, bottom_line_he:sections->he->>bottom_line, label, sentiment, importance, sources, updated_at')
         .eq('topic_id', t.id).eq('hidden', false)
-        .order('updated_at', { ascending: false }).limit(50);
+        .order('updated_at', { ascending: false }).limit(15);
       if (error) throw error;
       return res.status(200).json({ topic: t, stories: (data || []).map(clean) });
     }

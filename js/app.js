@@ -52,9 +52,8 @@ function header(center) {
 }
 function bars(n) {
   const w = el('span', 'imp');
-  const k = n >= 8 ? 3 : n >= 6 ? 2 : 1; // High / Medium / Low
-  w.setAttribute('aria-label', [T('Low importance', 'חשיבות נמוכה'), T('Medium importance', 'חשיבות בינונית'), T('High importance', 'חשיבות גבוהה')][k - 1]);
-  for (let i = 0; i < 3; i++) w.append(el('i', i < k ? 'f' : ''));
+  w.setAttribute('aria-label', T(`Importance ${n} of 10`, `חשיבות ${n} מתוך 10`));
+  for (let i = 0; i < 10; i++) w.append(el('i', i < n ? 'f' : ''));
   return w;
 }
 
@@ -416,7 +415,7 @@ async function section(prefs, slug) {
       h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
       return h;
     };
-    const parts = [secHead(base ? T('Since your last visit', 'מאז הביקור האחרון') : T('Latest', 'אחרונות'), fresh.length ? T(`${fresh.length} to read`, `${fresh.length} לקריאה`) : '')];
+    const parts = [secHead(base ? T('Since your last visit', 'מאז הביקור האחרון') : T('Latest', 'אחרונות'), '')];
     if (fresh.length) {
       const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {
