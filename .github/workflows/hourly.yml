@@ -22,6 +22,10 @@ on:
         description: 'With dry run: write up to 2 stories and print them in the log (nothing saved)'
         type: boolean
         default: false
+      rewrite:
+        description: 'Rewrite up to N short stories per company in the full format (0 = normal run)'
+        type: string
+        default: '0'
 
 concurrency:
   group: hourly-update
@@ -51,3 +55,4 @@ jobs:
           ONLY: ${{ inputs.only }}
           FULLTEXT_TEST: ${{ inputs.fulltext_test && '1' || '0' }}
           PREVIEW_WRITE: ${{ inputs.preview && '1' || '0' }}
+          REWRITE: ${{ inputs.rewrite || '0' }}
