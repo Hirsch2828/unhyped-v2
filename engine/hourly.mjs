@@ -46,6 +46,47 @@ async function gemini(model, request) {
 const answerText = (j) => ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
   .filter(p => !p.thought && p.text).map(p => p.text).join('').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
 
+// ---------- Full article text ----------
+// Gemini writes better (numbers, dates, who said what) from the article body than from the 1-2 line RSS snippet.
+// Google News links are redirects: decode them to the publisher URL first. Paywalled or blocked sites fall back to the snippet.
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+async function decodeGoogleNews(url) {
+  const m = url.match(/news\.google\.com\/(?:rss\/)?articles\/([^?/]+)/);
+  if (!m) return url;
+  const id = m[1];
+  const page = await fetch(`https://news.google.com/articles/${id}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) }).then(r => r.text());
+  const sg = (page.match(/data-n-a-sg="([^"]+)"/) || [])[1], ts = (page.match(/data-n-a-ts="([^"]+)"/) || [])[1];
+  if (!sg || !ts) return null;
+  const inner = JSON.stringify(['garturlreq', [['X', 'X', ['X', 'X'], null, null, 1, 1, 'US:en', null, 1, null, null, null, null, null, 0, 1], 'X', 'X', 1, [1, 1, 1], 1, 1, null, 0, 0, null, 0], id, Number(ts), sg]);
+  const body = 'f.req=' + encodeURIComponent(JSON.stringify([[['Fbv4je', inner, null, 'generic']]]));
+  const res = await fetch('https://news.google.com/_/DotsSplashUi/data/batchexecute', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': UA }, body, signal: AbortSignal.timeout(10000) }).then(r => r.text());
+  const found = res.match(/\\"garturlres\\",\\"(https?:[^\\"]+)\\"/) || res.match(/"garturlres","(https?:[^"]+)"/);
+  return found ? found[1].replace(/\\u003d/g, '=').replace(/\\u0026/g, '&') : null;
+}
+function articleText(html) {
+  const body = html.replace(/<(script|style|noscript|svg|header|footer|nav|aside|form)[\s\S]*?<\/\1>/gi, ' ');
+  const paras = [...body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map(m => cleanText(m[1])).filter(t => t.length > 60 && !/cookie|subscribe|newsletter|all rights reserved|sign up|advertis/i.test(t));
+  return paras.join('\n').slice(0, 5000);
+}
+async function fullText(a) {
+  try {
+    const real = await decodeGoogleNews(a.url);
+    if (!real) return { text: '', why: 'decode failed' };
+    const r = await fetch(real, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en' }, redirect: 'follow', signal: AbortSignal.timeout(12000) });
+    if (!r.ok) return { text: '', why: `HTTP ${r.status} ${new URL(real).hostname}` };
+    const text = articleText(await r.text());
+    return text.length > 400 ? { text, real } : { text: '', why: `too short ${new URL(real).hostname}` };
+  } catch (e) { return { text: '', why: String(e.message || e).slice(0, 60) }; }
+}
+// Fetch the body of the first few articles of a group (most informative first), in parallel.
+async function withFullText(arts, max = 4) {
+  const out = await Promise.all(arts.map((a, i) => i < max ? fullText(a) : Promise.resolve({ text: '' })));
+  const got = out.filter(o => o.text).length;
+  log(`  full text ${got}/${Math.min(max, arts.length)}${out.filter(o => o.why).map(o => ' · ' + o.why).join('')}`);
+  return arts.map((a, i) => ({ ...a, text: out[i].text || '' }));
+}
+
 // ---------- RSS ----------
 function cleanText(s) {
   if (!s) return '';
@@ -260,7 +301,7 @@ async function runTopic(topic, stats) {
     const wj = await gemini(CFG.write_model, {
       systemInstruction: { parts: [{ text: writerSystem(topic) }] },
       contents: [{ role: 'user', parts: [{ text: JSON.stringify({
-        articles: arts.map(a => ({ url: a.url, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at })),
+        articles: (await withFullText(arts)).map(a => ({ url: a.url, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at, full_text: a.text || undefined })),
         existing_story: existing ? { headline: existing.headline, sections: existing.sections } : null,
       }) }] }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
@@ -292,6 +333,15 @@ async function runTopic(topic, stats) {
 const stats = { previews: 0, topics: 0, articles: 0, ai_calls: 0, created: 0, updated: 0, skipped: 0 };
 const { data: topics, error } = await sb.from('topics').select('*').eq('active', true).order('sort_order');
 if (error) { console.error(error); process.exit(1); }
+if (process.env.FULLTEXT_TEST === '1') { // check which sites we can read, no AI calls
+  for (const t of topics.filter(t => (t.feeds || []).length && (!ONLY || t.slug === ONLY))) {
+    log(`\n# ${t.slug}`);
+    const arts = await collect(t, []);
+    const res = await withFullText(arts.slice(0, 6), 6);
+    for (const a of res) log(`  ${a.text ? 'OK ' + a.text.length : '-- '} ${a.publisher} | ${a.title.slice(0, 60)}${a.text ? ' :: ' + a.text.slice(0, 140).replace(/\n/g, ' ') : ''}`);
+  }
+  process.exit(0);
+}
 log(`Unhyped hourly run ${new Date().toISOString()}${DRY ? ' (DRY RUN: no writing, no saving)' : ''}`);
 for (const t of topics.filter(t => (t.feeds || []).length && (!ONLY || t.slug === ONLY))) {
   stats.topics++;
