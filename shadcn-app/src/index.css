@@ -1,0 +1,58 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 1rem;
+  --background: #F2F1EC; --foreground: #0E1216;
+  --card: #FFFFFF; --card-foreground: #0E1216;
+  --popover: #FFFFFF; --popover-foreground: #0E1216;
+  --primary: #0E1216; --primary-foreground: #FFFFFF;
+  --secondary: rgba(14,18,22,0.05); --secondary-foreground: #0E1216;
+  --muted: rgba(14,18,22,0.05); --muted-foreground: #5A646E;
+  --accent: rgba(14,18,22,0.05); --accent-foreground: #0E1216;
+  --destructive: #B42327;
+  --border: rgba(14,18,22,0.08); --input: rgba(14,18,22,0.12); --ring: #0E1216;
+  --tesla: #3A4A5C; --nvidia: #5E9A00; --ai: #2F95C9; --arsenal: #8E2344; --robotics: #C98F0E;
+  --official: #245984; --report: #9A6F00; --rumor: #B42327; --up: #1F7A4D; --down: #B42327;
+  --topic: var(--foreground);
+}
+.dark {
+  --background: #07080A; --foreground: #F1F3F5;
+  --card: #111317; --card-foreground: #F1F3F5;
+  --popover: #111317; --popover-foreground: #F1F3F5;
+  --primary: #F1F3F5; --primary-foreground: #07080A;
+  --secondary: rgba(255,255,255,0.06); --secondary-foreground: #F1F3F5;
+  --muted: rgba(255,255,255,0.06); --muted-foreground: #A0A8B1;
+  --accent: rgba(255,255,255,0.06); --accent-foreground: #F1F3F5;
+  --destructive: #FF5A5F;
+  --border: rgba(255,255,255,0.07); --input: rgba(255,255,255,0.12); --ring: #F1F3F5;
+  --tesla: #9DB2C8; --nvidia: #8BD400; --ai: #7BCBF2; --arsenal: #E0607F; --robotics: #F2C14E;
+  --official: #6AA8E0; --report: #F6C653; --rumor: #FF5A5F; --up: #3FCB86; --down: #FF5A5F;
+}
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Heebo", system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 6px); --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-topic: var(--topic); --color-up: var(--up); --color-down: var(--down);
+  --color-official: var(--official); --color-report: var(--report); --color-rumor: var(--rumor);
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-background text-foreground antialiased; letter-spacing: -0.01em; }
+  ::selection { background: color-mix(in srgb, var(--topic) 28%, transparent); }
+  .tnum { font-variant-numeric: tabular-nums; }
+}
