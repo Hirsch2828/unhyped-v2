@@ -179,7 +179,8 @@ function hasPrimarySource(topic, arts) {
 }
 
 // Same article reached two ways (Google News link and direct link) counts once.
-const titleKey = (t) => String(t || '').toLowerCase().replace(/\s+[-|–—]\s+[^-|–—]+$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const titleKey = (t) => String(t || '').toLowerCase().replace(/&#?[a-z0-9]+;/g, '').replace(/[’'`]/g, '')
+  .replace(/\s+[-|–—]\s+[^-|–—]+$/, '').replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60); // same start = same article
 
 // ---------- checks (same as n8n "Validate & build row") ----------
 const KEYS = ['bottom_line', 'what_happened', 'why_it_matters', 'impact_company', 'impact_stock', 'if_you_hold', 'sentiment_note', 'bull_case', 'bear_case', 'analysts'];

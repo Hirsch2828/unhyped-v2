@@ -7,7 +7,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const SLUG = /^[a-z0-9-]{1,40}$/;
 
 // The same article reached two ways (Google News link and direct link) counts once; keep the direct link.
-const titleKey = (t) => String(t || '').toLowerCase().replace(/\s+[-|–—]\s+[^-|–—]+$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const titleKey = (t) => String(t || '').toLowerCase().replace(/&#?[a-z0-9]+;/g, '').replace(/[’'`]/g, '')
+  .replace(/\s+[-|–—]\s+[^-|–—]+$/, '').replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60); // same start = same article
 function dedupeSources(list) {
   const out = new Map();
   for (const src of list || []) {
