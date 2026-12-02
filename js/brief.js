@@ -16,7 +16,8 @@ function el(tag, cls, text) {
 export function pickBrief(stories) {
   const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
   const pool = day.length >= 3 ? day : stories.slice(0, 8);
-  return [...pool].sort((a, b) => b.importance - a.importance).slice(0, 5);
+  // a story on an angle you follow counts as 3 points more important
+  return [...pool].sort((a, b) => (b.importance + (b._angle ? 3 : 0)) - (a.importance + (a._angle ? 3 : 0))).slice(0, 5);
 }
 
 export function openBrief({ topic, stories, next, timeAgo, onNext }) {
