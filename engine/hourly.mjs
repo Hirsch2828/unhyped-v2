@@ -355,6 +355,41 @@ if (process.env.FULLTEXT_TEST === '1') { // check which sites we can read, no AI
   }
   process.exit(0);
 }
+// REWRITE=N: rewrite the newest N short stories per company in the full format, from their own sources. No new news.
+const REWRITE = Number(process.env.REWRITE || 0);
+if (REWRITE > 0) {
+  log(`Rewrite run: up to ${REWRITE} per company${DRY ? ' (DRY RUN)' : ''}`);
+  for (const t of topics.filter(t => t.kind === 'public_company' && (!ONLY || t.slug === ONLY))) {
+    const { data: rows } = await sb.from('stories').select('id, headline, sections, sources, importance, label, edited_by_admin, updated_at')
+      .eq('topic_id', t.id).or('hidden.is.null,hidden.eq.false').order('updated_at', { ascending: false }).limit(15);
+    const todo = (rows || []).filter(r => !r.edited_by_admin && !(r.sections && r.sections.en && r.sections.en.what_to_watch && r.sections.en.background)).slice(0, REWRITE);
+    log(`\n# ${t.slug}: ${todo.length} to rewrite`);
+    for (const r of todo) {
+      const arts = (r.sources || []).slice(0, 8).map(x => ({ url: x.url, title: x.title, summary: '', publisher: x.publisher, published_at: x.published_at }));
+      if (!arts.length) continue;
+      const wj = await gemini(CFG.write_model, {
+        systemInstruction: { parts: [{ text: writerSystem(t) }] },
+        contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+          articles: (await withFullText(arts)).map(a => ({ url: a.url, title: a.title, publisher: a.publisher, published: a.published_at, full_text: a.text || undefined })),
+          existing_story: { headline: r.headline, sections: r.sections },
+          note: 'Same news, no new articles: rewrite this story in the full format. Leave what_changed empty.',
+        }) }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 16000, thinkingConfig: { thinkingLevel: 'low' } },
+      });
+      stats.ai_calls++;
+      const v = validate(wj, { articles: arts, existing: null }, t);
+      if (v.why) { log(`  SKIPPED ${r.id}: ${v.why}`); stats.skipped++; continue; }
+      if (DRY) { log(`  would rewrite: ${v.s.headline.en}`); continue; }
+      // keep the label, importance, sources and time: only the text gets the new format
+      const res = await sb.from('stories').update({ headline: v.s.headline, sections: { en: v.s.sections.en, he: v.s.sections.he, claims: v.claims } }).eq('id', r.id);
+      if (res.error) { log(`  SAVE FAILED: ${res.error.message}`); stats.skipped++; continue; }
+      stats.updated++;
+      log(`  rewritten: ${v.s.headline.en}`);
+    }
+  }
+  log(`\nDone: ${JSON.stringify(stats)}`);
+  process.exit(0);
+}
 log(`Unhyped hourly run ${new Date().toISOString()}${DRY ? ' (DRY RUN: no writing, no saving)' : ''}`);
 for (const t of topics.filter(t => (t.feeds || []).length && (!ONLY || t.slug === ONLY))) {
   stats.topics++;
