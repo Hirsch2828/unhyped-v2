@@ -599,3 +599,21 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .since-share { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 4px 0 8px; padding: 0 14px 0 12px; border-radius: 20px; border: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .since-share:active { transform: scale(0.96); }
 .since-share:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* since list: swipe a row to the start to show X; Close all in the header */
+.since-all { min-height: 36px; margin: -6px -6px -6px 0; padding: 0 12px; border: 0; border-radius: 18px; background: var(--chip); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.since-all:focus-visible { outline: 2px solid var(--ink); }
+.since-item { position: relative; overflow: hidden; transition: opacity 0.2s var(--ease), max-height 0.22s var(--ease); max-height: 200px; }
+.since-item.gone { opacity: 0; max-height: 0; }
+.since-item + .since-item { border-top: 1px solid var(--line); }
+.since-row { position: relative; z-index: 1; background: var(--surface); transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1); touch-action: pan-y; }
+.since-del { position: absolute; inset-block: 0; inset-inline-end: 0; width: 72px; border: 0; background: #B42327; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.since-del:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; z-index: 2; }
+@media (hover: hover) {
+  .since-item:hover .since-row, .since-item:focus-within .since-row { transform: translateX(-72px); }
+  [dir="rtl"] .since-item:hover .since-row, [dir="rtl"] .since-item:focus-within .since-row { transform: translateX(72px); }
+}
+@media (prefers-reduced-motion: reduce) { .since-row, .since-item { transition: none; } }
+.since-moreall { display: block; width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.since-moreall[hidden] { display: none; }
+.since-item[hidden] { display: none; }

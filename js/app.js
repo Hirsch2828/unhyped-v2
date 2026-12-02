@@ -4,7 +4,7 @@ import { icon, registerTickers } from './icons.js';
 import { themeButton } from './theme.js';
 import { mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
-import { saved, isSaved, isRead, tracked, toggleTrack, milestoneUpdate } from './library.js';
+import { saved, isSaved, isRead, markRead, tick, tracked, toggleTrack, milestoneUpdate } from './library.js';
 import { priceChart } from './chart.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
@@ -441,7 +441,7 @@ async function section(prefs, slug) {
   const block = el('div', 'topic-block');
   block.append(eyebrow, titleRow, rangeSlot);
   app.replaceChildren(chrome, block, body);
-  if (!SINCE_SEEN) { const since = el('section', 'since'); app.insertBefore(since, block); sinceCard(prefs, since); }
+  const since = el('section', 'since'); app.insertBefore(since, block); sinceCard(prefs, since);
   window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
@@ -518,43 +518,52 @@ async function section(prefs, slug) {
 }
 
 // ---------- "Since you last checked": the 3 things worth knowing across the whole watchlist ----------
-let SINCE_SEEN = false; // dismissed for this visit
-let SINCE_BASE = null;  // last check before this visit, fixed for the whole visit
-const clock = (d) => d.toLocaleTimeString(HE ? 'he-IL' : 'en-US', { hour: 'numeric', minute: '2-digit' });
-function whenText(iso) {
-  const d = new Date(iso), days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
-  if (days <= 0) return T(`today ${clock(d)}`, `היום ב-${clock(d)}`);
-  if (days === 1) return T(`yesterday ${clock(d)}`, `אתמול ב-${clock(d)}`);
-  return d.toLocaleDateString(HE ? 'he-IL' : 'en-US', { day: 'numeric', month: 'short' });
-}
+// Every new story on the watchlist stays here until the reader opens it, swipes it away, or taps Close all.
+const SINCE_DAYS = 3;
 async function sinceCard(prefs, box) {
-  if (SINCE_BASE === null) SINCE_BASE = baselineFor('__all');
-  const from = SINCE_BASE || new Date(Date.now() - 864e5).toISOString();
+  const from = new Date(Date.now() - SINCE_DAYS * 864e5).toISOString();
   const feeds = await Promise.allSettled(prefs.topics.map(async s => {
     const d = FEED.get(s) || await getJSON(`/api/stories?topic=${s}`);
     if (!FEED.has(s)) FEED.set(s, d);
     return d.stories.map(st => ({ ...st, slug: s }));
   }));
   if (!document.body.contains(box)) return;
-  const fresh = feeds.flatMap(f => f.status === 'fulfilled' ? f.value : []).filter(st => st.updated_at > from);
-  const top = fresh.filter(st => st.importance >= 6).sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1)).slice(0, 3);
+  const items = feeds.flatMap(f => f.status === 'fulfilled' ? f.value : [])
+    .filter(st => st.updated_at > from && !isRead(st.id))
+    .sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
+  box.replaceChildren();
+  // coming back from a story (back button keeps the old page): rebuild so opened stories drop off
+  addEventListener('pageshow', e => { if (e.persisted && document.body.contains(box)) sinceCard(prefs, box); }, { once: true });
   const head = el('div', 'since-head');
-  head.append(el('span', 'eyebrow', SINCE_BASE ? T(`Since you last checked · ${whenText(SINCE_BASE)}`, `מאז שבדקת · ${whenText(SINCE_BASE)}`) : T('Last 24 hours', '24 השעות האחרונות')));
-  const x = el('button', 'since-x', '×');
-  x.type = 'button'; x.setAttribute('aria-label', T('Hide', 'הסתרה'));
-  x.addEventListener('click', () => { SINCE_SEEN = true; box.remove(); });
-  head.append(x);
+  const count = el('span', 'eyebrow');
+  const paintCount = (n) => { count.textContent = n ? T(`New since you last checked · ${n}`, `חדש מאז שבדקת · ${n}`) : T('Since you last checked', 'מאז שבדקת'); };
+  paintCount(items.length);
+  head.append(count);
   box.append(head);
-  if (!top.length) {
-    const quiet = el('p', 'since-quiet');
-    quiet.append(el('b', '', T('Nothing material happened.', 'לא קרה שום דבר מהותי.')), ' ',
-      fresh.length ? T(`${nStories(fresh.length)} small updates, none rated 6+.`, `${nStories(fresh.length)} קטנות, אף אחת לא בדירוג 6+.`) : T('No new stories on your tickers.', 'אין כתבות חדשות על המניות שלך.'));
-    box.append(quiet);
-    return;
-  }
-  const list = el('ol', 'since-list');
-  for (const st of top) {
+  const done = () => {
+    box.replaceChildren(head);
+    paintCount(0);
+    head.querySelector('.since-all')?.remove();
+    const q = el('p', 'since-quiet');
+    q.append(el('b', '', T('You’re all caught up.', 'ראית הכל.')), ' ', T('New stories on your tickers will show up here.', 'כתבות חדשות על המניות שלך יופיעו כאן.'));
+    box.append(q);
+  };
+  if (!items.length) return done();
+
+  const all = el('button', 'since-all', T('Close all', 'סגירת הכל'));
+  all.type = 'button';
+  all.addEventListener('click', () => { for (const st of items) markRead(st.id); tick(12); done(); });
+  head.append(all);
+
+  const list = el('ul', 'since-list');
+  const left = () => list.children.length;
+  for (const st of items) {
     const tt = topicBySlug(st.slug);
+    const li = el('li', 'since-item');
+    const del = el('button', 'since-del');
+    del.type = 'button';
+    del.setAttribute('aria-label', T(`Remove: ${pick(st.headline)}`, `הסרה: ${pick(st.headline)}`));
+    del.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
     const a = el('a', 'since-row');
     a.href = `story.html?id=${st.id}`;
     a.style.setProperty('--accent', `var(--${st.slug}, var(--ink))`);
@@ -566,23 +575,65 @@ async function sinceCard(prefs, box) {
     meta.append(tag, el('span', 'time', timeAgo(st.updated_at)), bars(st.importance || 0));
     txt.append(meta, el('span', 'since-title', pick(st.headline)));
     a.append(txt);
-    list.append(el('li')); list.lastChild.append(a);
+    li.append(del, a);
+    list.append(li);
+    const remove = () => {
+      markRead(st.id); tick(10);
+      li.classList.add('gone');
+      setTimeout(() => { li.remove(); paintCount(left()); if (!left()) done(); }, 220);
+    };
+    del.addEventListener('click', remove);
+    // swipe the row toward the start (left, or right in Hebrew) to show the X
+    const dir = HE ? 1 : -1, OPEN = 72;
+    let sx = 0, sy = 0, dx = 0, lock = null, open = false;
+    a.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; lock = null; }, { passive: true });
+    a.addEventListener('touchmove', e => {
+      const mx = e.touches[0].clientX - sx, my = e.touches[0].clientY - sy;
+      if (!lock) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; lock = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'; }
+      if (lock !== 'x') return;
+      e.preventDefault();
+      dx = Math.max(-OPEN * 1.3, Math.min(OPEN * 1.3, (open ? dir * OPEN : 0) + mx)) ;
+      if (dx * dir < 0) dx = 0;
+      a.style.transition = 'none';
+      a.style.transform = `translateX(${dx}px)`;
+    }, { passive: false });
+    a.addEventListener('touchend', () => {
+      if (lock !== 'x') return;
+      a.style.transition = '';
+      open = Math.abs(dx) > OPEN / 2;
+      a.style.transform = open ? `translateX(${dir * OPEN}px)` : '';
+      li.classList.toggle('open', open);
+      a._swiped = true; setTimeout(() => { a._swiped = false; }, 300);
+    });
+    a.addEventListener('click', e => { if (a._swiped || open) { e.preventDefault(); if (open && !a._swiped) { open = false; a.style.transform = ''; li.classList.remove('open'); } } });
   }
   box.append(list);
-  // Share to the group: a clean WhatsApp-ready summary of these stories
+  // show 5 at first so the ticker stays in view; the rest one tap away
+  const SHOW = 5;
+  const moreBtn = el('button', 'since-moreall');
+  moreBtn.type = 'button';
+  const paintMore = () => {
+    const hidden = [...list.children].filter(li => li.hidden).length;
+    moreBtn.hidden = !hidden;
+    moreBtn.textContent = T(`Show ${hidden} more`, `עוד ${hidden}`);
+  };
+  [...list.children].forEach((li, i) => { li.hidden = i >= SHOW; });
+  moreBtn.addEventListener('click', () => { [...list.children].forEach(li => { li.hidden = false; }); paintMore(); });
+  new MutationObserver(() => { const shown = [...list.children].filter(li => !li.hidden).length; const next = [...list.children].find(li => li.hidden); if (shown < SHOW && next) next.hidden = false; paintMore(); }).observe(list, { childList: true });
+  paintMore();
+  box.append(moreBtn);
+  // Share to the group: a clean WhatsApp-ready summary of the top stories
   const share = el('button', 'since-share');
   share.type = 'button';
   share.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>';
   share.append(T('Share to group', 'שיתוף לקבוצה'));
   share.addEventListener('click', async () => {
-    const lines = top.map(st => `• ${topicBySlug(st.slug)?.ticker || topicName(topicBySlug(st.slug))} (${st.importance}/10): ${pick(st.headline)}\n${location.origin}/story.html?id=${st.id}`);
+    const lines = items.slice(0, 5).map(st => `• ${topicBySlug(st.slug)?.ticker || topicName(topicBySlug(st.slug))} (${st.importance}/10): ${pick(st.headline)}\n${location.origin}/story.html?id=${st.id}`);
     const text = `${T('What changed on my watchlist', 'מה השתנה ברשימת המעקב שלי')} 📈\n\n${lines.join('\n\n')}\n\n${T('via Unhyped', 'דרך Unhyped')}`;
     try { if (navigator.share) return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   });
   box.append(share);
-  const more = fresh.length - top.length;
-  if (more > 0) box.append(el('p', 'since-more', T(`+ ${more} more on your watchlist`, `+ עוד ${nStories(more)} ברשימת המעקב`)));
 }
 
 // ---------- saved stories ----------
@@ -681,7 +732,7 @@ app.addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
   touch = null;
   if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
-  if (e.target.closest('.seg, .story-card, .chart-svg')) return; // these handle their own sideways moves
+  if (e.target.closest('.seg, .story-card, .chart-svg, .since-item')) return; // these handle their own sideways moves
   const list = CURRENT.prefs.topics, i = list.indexOf(CURRENT.slug);
   const next = list[i + (dx < 0 ? 1 : -1)];
   if (next) goTopic(CURRENT.prefs, next);
