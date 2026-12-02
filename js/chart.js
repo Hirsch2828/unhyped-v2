@@ -28,7 +28,7 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
   const range = data.range || '1d', intraday = range === '1d';
   const live = intraday && data.state === 'open';
   // label for a point on the line: time for 1D, day + time for 5D, date for longer ranges
-  const fmtPoint = (ms) => intraday ? fmtTime(ms) : range === '5d' ? `${fmtDay(ms)} ${fmtTime(ms)}` : fmtDate(ms, range === '1y' || range === '5y');
+  const fmtPoint = (ms) => intraday ? fmtTime(ms) : (range === '5d' || range === '1mo') ? `${fmtDay(ms)} ${fmtTime(ms)}` : fmtDate(ms, range === '1y' || range === '5y');
   status.innerHTML = live ? '<b class="chart-live"></b>' : '';
   if (!intraday) status.append(`${RANGE_NAME[range]} · \u2066${up ? '+' : '−'}${Math.abs((last / base - 1) * 100).toFixed(2)}%\u2069`);
   else status.append(live ? T('Market open · live', 'המסחר פתוח · חי') : data.state === 'pre' ? T(`Pre-market · last session ${fmtDay(data.start)}`, `לפני פתיחה · סשן אחרון ${fmtDay(data.start)}`) : T(`Market closed · ${fmtDay(data.start)} session`, `המסחר סגור · סשן ${fmtDay(data.start)}`));
@@ -53,7 +53,9 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
     const vals = pts.map(p => p[1]).concat(base);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
-    x = (t) => ((t - data.start) / (data.end - data.start)) * W;
+    // 1D: real time across the session. Longer ranges: evenly spaced points, so nights and
+    // weekends don't leave flat gaps (like Yahoo Finance)
+    x = intraday ? (t) => ((t - data.start) / (data.end - data.start)) * W : (t) => (idxAt(t) / (pts.length - 1)) * W;
     y = (v) => PAD_T + (1 - (v - lo) / (hi - lo)) * (H - PAD_T - PAD_B);
 
     const id = `g${Math.random().toString(36).slice(2, 8)}`;
@@ -76,11 +78,12 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
     drawMarkers();
   }
 
-  function priceAt(t) {
-    let best = pts[0];
-    for (const p of pts) { if (p[0] <= t) best = p; else break; }
-    return best;
+  function idxAt(t) {
+    let i = 0;
+    while (i < pts.length - 1 && pts[i + 1][0] <= t) i++;
+    return i;
   }
+  const priceAt = (t) => pts[idxAt(t)];
 
   function drawMarkers() {
     host.querySelectorAll('.chart-mark').forEach(n => n.remove());
@@ -100,8 +103,8 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
   // scrubbing
   function scrub(clientX) {
     const r = host.getBoundingClientRect();
-    const t = data.start + ((clientX - r.left) / r.width) * (data.end - data.start);
-    const p = priceAt(Math.min(t, pts[pts.length - 1][0]));
+    const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    const p = intraday ? priceAt(Math.min(data.start + f * (data.end - data.start), pts[pts.length - 1][0])) : pts[Math.round(f * (pts.length - 1))];
     const cx = x(p[0]), cy = y(p[1]);
     const cross = host.querySelector('.chart-cross');
     cross.setAttribute('transform', `translate(${cx},0)`);

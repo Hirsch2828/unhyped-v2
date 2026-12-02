@@ -3,7 +3,7 @@
 // { symbol, points: [[ms, price]], prev_close, open, last, state: 'open'|'pre'|'post'|'closed', start, end }
 const SYMBOL = /^[A-Z.]{1,10}(-USD)?$/;
 // Range buttons like Yahoo Finance: 1D 5D 1M 6M 1Y 5Y -> Yahoo range + point spacing
-const RANGES = { '1d': '5m', '5d': '30m', '1mo': '1d', '6mo': '1d', '1y': '1d', '5y': '1wk' };
+const RANGES = { '1d': '5m', '5d': '15m', '1mo': '60m', '6mo': '1d', '1y': '1d', '5y': '1wk' };
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
