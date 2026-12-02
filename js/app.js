@@ -64,13 +64,13 @@ const topicBySlug = (s) => TOPICS.find(t => t.slug === s);
 function pickTopics(prefs) {
   nav.hidden = true;
   const chosen = new Set(prefs?.topics || []);
-  const title = el('h1', '', T('What do you follow?', 'מה מעניין אותך?'));
-  const sub = el('p', 'muted', T(`Choose up to ${MAX} topics`, `בחרו עד ${MAX} נושאים`));
+  const title = el('h1', '', T('Which tickers do you follow?', 'אחרי אילו מניות אתם עוקבים?'));
+  const sub = el('p', 'muted', T(`Pick up to ${MAX}. You can add more anytime.`, `בחרו עד ${MAX}. אפשר להוסיף עוד בכל רגע.`));
 
   const search = el('label', 'search');
   search.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
   const input = el('input');
-  input.type = 'search'; input.placeholder = T('Find a topic', 'חיפוש נושא'); input.setAttribute('aria-label', input.placeholder);
+  input.type = 'search'; input.autocapitalize = 'characters'; input.placeholder = T('Ticker or company: TSLA, AAPL, QQQ', 'מניה או חברה: TSLA, AAPL, QQQ'); input.setAttribute('aria-label', input.placeholder);
   search.append(input);
 
   const list = el('ul', 'pick-list');
@@ -95,6 +95,7 @@ function pickTopics(prefs) {
     li.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
     li.innerHTML = `<span class="pick-icon">${icon(t.slug)}</span><span class="pick-name"></span><span class="box" aria-hidden="true"></span>`;
     li.querySelector('.pick-name').textContent = topicName(t);
+    if (t.ticker) li.querySelector('.pick-name').append(el('span', 'pick-ticker', t.ticker));
     const toggle = () => {
       if (chosen.has(t.slug)) chosen.delete(t.slug);
       else if (chosen.size < MAX) chosen.add(t.slug);
@@ -105,7 +106,17 @@ function pickTopics(prefs) {
     list.append(li);
     return li;
   }
-  for (const t of TOPICS) addRow(t);
+  for (const t of TOPICS) if (t.ticker || chosen.has(t.slug)) addRow(t);
+
+  // quick picks: popular tickers that aren't in the app yet -> one tap searches them
+  const quick = el('div', 'quick-picks');
+  for (const q of ['AAPL', 'MSFT', 'AMZN', 'META', 'GOOGL', 'QQQ', 'SPY', 'MSTR', 'IBIT', 'PLTR']) {
+    if (TOPICS.some(t => t.ticker === q)) continue;
+    const c = el('button', 'quick-pick', q);
+    c.type = 'button';
+    c.addEventListener('click', () => { input.value = q; suggest(q); });
+    quick.append(c);
+  }
 
   // "+ Add topic": nothing matches what they typed -> offer to add it
   const add = el('div', 'add-topic');
@@ -127,10 +138,10 @@ function pickTopics(prefs) {
       b.addEventListener('click', () => choose(t.slug));
       opts.append(b);
     }
-    if (!r.full) for (const sg of r.suggestions) {
+    if (!r.full) for (const sg of r.suggestions.filter(x => x.ticker)) {
       const b = el('button', 'add-opt');
       b.type = 'button';
-      b.append(el('b', '', sg.name), el('span', '', sg.ticker ? `${sg.ticker} · ${T('stock + news', 'מניה + חדשות')}` : T('news topic', 'נושא חדשות')));
+      b.append(el('b', '', sg.ticker), el('span', '', sg.name));
       b.addEventListener('click', async () => {
         b.disabled = true;
         try {
@@ -159,12 +170,12 @@ function pickTopics(prefs) {
   function filter() {
     const q = input.value.trim().toLowerCase();
     let shown = 0;
-    for (const li of list.children) { const t = topicBySlug(li.dataset.slug); li.hidden = !!q && !(t.name_en.toLowerCase().includes(q) || (t.name_he || '').includes(q)); if (!li.hidden) shown++; }
+    for (const li of list.children) { const t = topicBySlug(li.dataset.slug); li.hidden = !!q && !(t.name_en.toLowerCase().includes(q) || (t.name_he || '').includes(q) || (t.ticker || '').toLowerCase().startsWith(q)); if (!li.hidden) shown++; }
     add.replaceChildren();
     if (q.length >= 2 && !shown) {
       const b = el('button', 'add-btn');
       b.type = 'button';
-      b.textContent = T(`+ Add “${input.value.trim()}” as a topic`, `+ הוספת ״${input.value.trim()}״ כנושא`);
+      b.textContent = T(`Search “${input.value.trim().toUpperCase()}”`, `חיפוש ״${input.value.trim()}״`);
       b.addEventListener('click', () => suggest(input.value.trim()));
       add.append(b);
     }
@@ -173,7 +184,7 @@ function pickTopics(prefs) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = add.querySelector('.add-btn'); if (b) b.click(); } });
   go.addEventListener('click', () => setupFeed({ ...prefs, topics: TOPICS.map(t => t.slug).filter(s => chosen.has(s)) }));
 
-  app.replaceChildren(header(), title, sub, search, list, add, count, go);
+  app.replaceChildren(header(), title, sub, search, add, quick, list, count, go);
   refresh();
 }
 
@@ -206,8 +217,8 @@ function setupFeed(prefs) {
     }
     return fs;
   }
-  const g1 = group('default', T('Default topic', 'נושא ראשי'),
-    prefs.topics.map(s => [s, topicName(topicBySlug(s)), s]), def, v => { def = v; });
+  const g1 = group('default', T('Opens first', 'נפתח ראשון'),
+    prefs.topics.map(s => { const tt = topicBySlug(s); return [s, tt?.ticker ? `${tt.ticker} · ${topicName(tt)}` : topicName(tt), s]; }), def, v => { def = v; });
   // alerts are for account holders: signed in -> show where they go; guest -> offer a free account
   const alertBox = el('div', 'alert-box');
   const note = el('p', 'muted small', T('One short email, only when it matters. Unsubscribe anytime.', 'מייל קצר, רק כשזה חשוב. אפשר להסיר בכל רגע.'));
@@ -232,7 +243,7 @@ function setupFeed(prefs) {
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, alertBox, note, go);
+  app.replaceChildren(top, el('h1', '', T('Your watchlist', 'רשימת המעקב שלך')), g1, g2, alertBox, note, go);
 }
 
 // ---------- screen 3: section ----------
@@ -346,13 +357,17 @@ async function section(prefs, slug) {
   tabs.setAttribute('role', 'tablist');
   for (const s of prefs.topics) {
     const tt = topicBySlug(s), full = topicName(tt) || s;
-    const b = el('button', 'tab', full.length > 14 && tt && tt.ticker ? tt.ticker : full); // long names: show the ticker
+    const b = el('button', 'tab', tt && tt.ticker ? tt.ticker : full); // traders read tickers
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
     b.addEventListener('click', () => { if (s !== slug) goTopic(prefs, s); });
     tabs.append(b);
   }
+  const plus = el('a', 'tab tab-add', '+');
+  plus.href = '/?setup=1';
+  plus.setAttribute('aria-label', T('Add tickers', 'הוספת מניות'));
+  tabs.append(plus);
 
   const eyebrow = el('div', 'eyebrow', T('Following', 'במעקב'));
   const titleRow = el('div', 'topic-title');
@@ -489,7 +504,7 @@ function toast(msg) {
 }
 swipeCards(app, { onToast: toast });
 if (HE) {
-  const names = { home: 'בית', topics: 'נושאים', saved: 'שמורים' };
+  const names = { home: 'בית', topics: 'הגדרות', saved: 'שמורים' };
   nav.querySelectorAll('a').forEach(l => { l.lastChild.textContent = names[l.dataset.tab]; });
 }
 pullToRefresh(() => CURRENT ? section(CURRENT.prefs, CURRENT.slug) : Promise.resolve());

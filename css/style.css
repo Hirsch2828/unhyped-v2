@@ -567,3 +567,11 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 .icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; color: var(--ink2); cursor: pointer; }
 @media (hover: hover) { .icon-btn:hover { background: var(--chip); } }
+
+/* ticker-first: quick picks, ticker labels, "+" tab */
+.quick-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+.quick-pick { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font: 600 13px/1 var(--sans, 'Heebo', sans-serif); letter-spacing: 0.02em; cursor: pointer; font-variant-numeric: tabular-nums; }
+.quick-pick:active { transform: scale(0.96); }
+.pick-ticker { margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--ink3); letter-spacing: 0.04em; }
+.tab-add { flex: 0 0 44px; display: grid; place-items: center; padding: 0; font-size: 22px; font-weight: 400; color: var(--ink2); text-decoration: none; }

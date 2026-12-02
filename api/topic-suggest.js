@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase.js';
 // POST { name, ticker }  -> creates the topic (or returns the one that already exists) -> { topic }
 // A new topic gets a Google News feed for its name, and the next hourly run writes its first stories.
 // No AI and no key needed: company names come from Yahoo Finance search.
-const MAX_TOPICS = 15; // keeps the hourly run (and the free AI quota) under control
+const MAX_TOPICS = 25; // keeps the hourly run (and the free AI quota) under control
 const TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 const clean = (s) => String(s || '').replace(/[<>"`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9֐-׿]+/g, '');
@@ -15,7 +15,7 @@ const title = (s) => s.replace(/\b[a-z]/g, c => c.toUpperCase());
 
 const OTC = new Set(['PNK', 'OQB', 'OQX', 'OEM', 'OTC', 'OBB']);
 // well-known names Yahoo search misses
-const ALIAS = { tsmc: 'TSM', 'taiwan semiconductor': 'TSM' };
+const ALIAS = { tsmc: 'TSM', 'taiwan semiconductor': 'TSM', btc: 'BTC-USD', bitcoin: 'BTC-USD', eth: 'ETH-USD', ethereum: 'ETH-USD', sol: 'SOL-USD', solana: 'SOL-USD' };
 
 async function yahoo(q) {
   q = ALIAS[q.toLowerCase().trim()] || q;
@@ -26,8 +26,10 @@ async function yahoo(q) {
     const j = await r.json();
     return (j.quotes || [])
       // real US listings only: skip OTC / pink-sheet tickers (e.g. "TSMC" -> TESMEC TSMCF)
-      .filter(x => x.quoteType === 'EQUITY' && TICKER.test(x.symbol || '') && !String(x.symbol).includes('.') && !OTC.has(x.exchange))
-      .map(x => ({ name: shortName(x.shortname || x.longname || x.symbol), ticker: x.symbol }))
+      // US stocks and ETFs, plus the main cryptos (BTC-USD, ETH-USD...); skip OTC / pink-sheet tickers
+      .filter(x => (((x.quoteType === 'EQUITY' || x.quoteType === 'ETF') && !String(x.symbol).includes('.') && !String(x.symbol).includes('-') && !OTC.has(x.exchange))
+        || (x.quoteType === 'CRYPTOCURRENCY' && /-USD$/.test(x.symbol || ''))) && TICKER.test(x.symbol || ''))
+      .map(x => ({ name: shortName(String(x.shortname || x.longname || x.symbol).replace(/ USD$/, '')), ticker: x.symbol }))
       .filter(x => x.name);
   } catch { return []; }
 }

@@ -1,7 +1,7 @@
 // GET /api/chart?symbol=NVDA -> today's price line (5-minute points). When the market is closed,
 // it returns the last trading session. Source: Yahoo Finance public chart endpoint (no key).
 // { symbol, points: [[ms, price]], prev_close, open, last, state: 'open'|'pre'|'post'|'closed', start, end }
-const SYMBOL = /^[A-Z.]{1,10}$/;
+const SYMBOL = /^[A-Z.]{1,10}(-USD)?$/;
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
