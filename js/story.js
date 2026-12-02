@@ -111,7 +111,7 @@ async function showStory(id) {
     const LISTS = { timeline: ['date', 'event'], key_terms: ['term', 'meaning'] };
     if (LISTS[key] ? !(Array.isArray(en[key]) && en[key].length) : key === 'bull_bear' ? !(has(en.bull_case) && has(en.bear_case)) : !has(en[key])) continue;
     const d = el('details', 'section');
-    d.open = true; // long-form: everything is open, tap a title to fold it
+    // all closed: the reader opens only what they want to know
     shown++;
     const sum = el('summary');
     sum.append(el('span', 'num', String(shown).padStart(2, '0')), el('span', 'label', names[key] || label));
