@@ -1,9 +1,9 @@
-name: Story update (every 3 hours)
+name: Story update (every hour)
 
-# Every 3 hours at :07 UTC (fits the Gemini free daily limit). GitHub can start a few minutes late. Also runnable by hand from the Actions tab.
+# Every hour at :07 UTC, Tesla and Nvidia only (fits the Gemini free daily limit). GitHub can start a few minutes late. Also runnable by hand from the Actions tab.
 on:
   schedule:
-    - cron: '7 */3 * * *'
+    - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -56,3 +56,4 @@ jobs:
           FULLTEXT_TEST: ${{ inputs.fulltext_test && '1' || '0' }}
           PREVIEW_WRITE: ${{ inputs.preview && '1' || '0' }}
           REWRITE: ${{ inputs.rewrite || '0' }}
+          FOCUS: tesla,nvidia

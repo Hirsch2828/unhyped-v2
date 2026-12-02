@@ -20,7 +20,10 @@ const log = (...a) => console.log(...a);
 
 // ---------- Gemini: retry up to 5 times, 5s apart; wait 4s between calls (same as n8n) ----------
 let lastCall = 0;
+let quotaOut = false; // daily free quota used up: stop asking for the rest of this run
 async function gemini(model, request) {
+  if (quotaOut && model === CFG.write_model) return { error: 'daily quota used up (skipped)' };
+  let q429 = 0;
   for (let attempt = 1; attempt <= 5; attempt++) {
     const wait = lastCall + 4000 - Date.now();
     if (wait > 0) await sleep(wait);
@@ -36,6 +39,7 @@ async function gemini(model, request) {
       if (r.ok) return j;
       log(`  gemini ${model} attempt ${attempt}: HTTP ${r.status} ${JSON.stringify(j.error || {}).slice(0, 160)}`);
       if (r.status < 500 && r.status !== 429) return { error: j.error || { status: r.status } };
+      if (r.status === 429 && ++q429 >= 3 && /quota/i.test(JSON.stringify(j.error || ''))) { if (model === CFG.write_model) quotaOut = true; return { error: 'daily quota used up' }; }
     } catch (e) {
       log(`  gemini ${model} attempt ${attempt}: ${String(e.message || e).slice(0, 160)}`);
     }
@@ -278,7 +282,7 @@ function validate(j, g, topic) {
 async function runTopic(topic, stats) {
   log(`\n# ${topic.slug}`);
   const since48 = new Date(Date.now() - 48 * 3600e3).toISOString();
-  const { data: recent, error } = await sb.from('stories').select('id, topic_id, headline, sections, sources, edited_by_admin')
+  const { data: recent, error } = await sb.from('stories').select('id, topic_id, headline, sections, sources, edited_by_admin, importance')
     .eq('topic_id', topic.id).gte('created_at', since48);
   if (error) throw error;
   const articles = await collect(topic, recent);
@@ -310,6 +314,16 @@ async function runTopic(topic, stats) {
     const g = { articles: arts, importance, existing };
     log(`  group: importance ${importance}, ${arts.length} article(s), ${existing ? 'update' : 'new'}: ${arts[0].title.slice(0, 80)}`);
     if (DRY && !(PREVIEW && stats.previews < 2)) continue;
+    // Free-quota saver: more articles on an event we already wrote in full, and it didn't get more important
+    // -> just add the new sources, no AI call. The story is rewritten only when the event grows.
+    const full = existing && existing.sections && existing.sections.en && existing.sections.en.background && existing.sections.en.what_to_watch;
+    if (existing && full && importance <= (existing.importance || 0) && !existing.edited_by_admin) {
+      const merged = [...(existing.sources || [])];
+      for (const a of arts) if (!merged.some(m => m.url === a.url || titleKey(m.title) === titleKey(a.title))) merged.push({ url: a.url, title: a.title, publisher: a.publisher, published_at: a.published_at });
+      const res = await sb.from('stories').update({ sources: merged }).eq('id', existing.id);
+      log(res.error ? `  SAVE FAILED: ${res.error.message}` : `  sources added (no rewrite): ${existing.headline && existing.headline.en}`);
+      continue;
+    }
 
     const wj = await gemini(CFG.write_model, {
       systemInstruction: { parts: [{ text: writerSystem(topic) }] },
@@ -344,7 +358,10 @@ async function runTopic(topic, stats) {
 
 // ---------- main ----------
 const stats = { previews: 0, topics: 0, articles: 0, ai_calls: 0, created: 0, updated: 0, skipped: 0 };
-const { data: topics, error } = await sb.from('topics').select('*').eq('active', true).order('sort_order');
+const { data: allTopics, error } = await sb.from('topics').select('*').eq('active', true).order('sort_order');
+// MVP for Ori: only these topics are processed (free Gemini quota). Others stay in the app with their old stories.
+const FOCUS = (process.env.FOCUS || 'tesla,nvidia').split(',').map(x => x.trim()).filter(Boolean);
+const topics = (allTopics || []).filter(t => FOCUS.includes(t.slug));
 if (error) { console.error(error); process.exit(1); }
 if (process.env.FULLTEXT_TEST === '1') { // check which sites we can read, no AI calls
   for (const t of topics.filter(t => (t.feeds || []).length && (!ONLY || t.slug === ONLY))) {
