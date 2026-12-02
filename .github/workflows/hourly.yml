@@ -1,9 +1,9 @@
-name: Hourly story update
+name: Story update (every 3 hours)
 
-# Every hour at :07 (GitHub can start a few minutes late when busy). Also runnable by hand from the Actions tab.
+# Every 3 hours at :07 UTC (fits the Gemini free daily limit). GitHub can start a few minutes late. Also runnable by hand from the Actions tab.
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '7 */3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
