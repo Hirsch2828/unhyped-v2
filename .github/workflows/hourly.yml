@@ -24,8 +24,6 @@ permissions:
 
 jobs:
   update:
-    # The schedule only runs once the repo variable HOURLY_ON is "true" (the switch from n8n). By hand it always runs.
-    if: github.event_name == 'workflow_dispatch' || vars.HOURLY_ON == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
