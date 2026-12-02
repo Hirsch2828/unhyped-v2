@@ -6,7 +6,6 @@ import { mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
 import { saved, isSaved, isRead } from './library.js';
 import { priceChart } from './chart.js';
-import { anglesFor, angleName, storyAngle, rankScore } from './angles.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
 import { signedIn, pull, accountBox, pendingToast, openSheet, accountEmail } from './account.js';
@@ -40,11 +39,6 @@ async function getJSON(url, tries = 2) {
       return data;
     } catch (err) { if (i >= tries) throw err; }
   }
-}
-// marks each story with the angle the user follows for this ticker (or none)
-function withAngles(stories, slug, prefs) {
-  const t = topicBySlug(slug), chosen = prefs && prefs.angles && prefs.angles[slug];
-  return stories.map(st => ({ ...st, _angle: t && t.ticker ? storyAngle(st, t.ticker, chosen) : null }));
 }
 const FEED = new Map(); // slug -> last loaded { stories, topic }, so switching topics shows stories at once
 function header(center) {
@@ -240,7 +234,7 @@ function setupFeed(prefs) {
   // alerts are for account holders: signed in -> show where they go; guest -> offer a free account
   const alertBox = el('div', 'alert-box');
   const note = el('p', 'muted small', T('Short and calm. Turn it off anytime.', 'קצר ורגוע. אפשר לכבות בכל רגע.'));
-  const save = () => { const p = { topics: prefs.topics, default: def, notify, angles }; store.set(PREFS, p); dispatchEvent(new Event('unhyped:sync')); return p; };
+  const save = () => { const p = { topics: prefs.topics, default: def, notify }; store.set(PREFS, p); dispatchEvent(new Event('unhyped:sync')); return p; };
   if (signedIn()) {
     alertBox.append(el('p', 'small', T(`Alerts go to ${accountEmail() || 'your account email'}.`, `ההתראות יגיעו אל ${accountEmail() || 'המייל של החשבון'}.`)));
   } else {
@@ -250,35 +244,6 @@ function setupFeed(prefs) {
     alertBox.append(el('p', 'small', T('Email alerts need a free account, so they reach only you.', 'התראות במייל דורשות חשבון חינמי, כדי שיגיעו רק אליכם.')), b);
   }
   const showEmail = () => { alertBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
-  // "What do you care about?" a few angles per ticker; up to 3 each
-  const angles = { ...(prefs.angles || {}) };
-  const g3 = el('fieldset', 'group angles');
-  g3.append(el('legend', 'h2', T('What you care about', 'מה מעניין אותך')), el('p', 'muted small angles-sub', T('Stories on these come first. Pick up to 3 per ticker, or none.', 'כתבות על הנושאים האלה יופיעו ראשונות. עד 3 לכל מניה, או בלי.')));
-  for (const s of prefs.topics) {
-    const tt = topicBySlug(s);
-    if (!tt || !tt.ticker) continue;
-    const row = el('div', 'angle-row');
-    row.style.setProperty('--accent', `var(--${s}, var(--ink))`);
-    const name = el('div', 'angle-name');
-    name.innerHTML = `<span class="pick-icon">${icon(s, 18)}</span>`;
-    name.append(tt.ticker);
-    const chips = el('div', 'angle-chips');
-    for (const a of anglesFor(tt.ticker)) {
-      const c = el('button', 'angle-opt', angleName(a));
-      c.type = 'button';
-      const on = () => (angles[s] || []).includes(a.id);
-      c.setAttribute('aria-pressed', String(on()));
-      c.addEventListener('click', () => {
-        const list = angles[s] || [];
-        if (on()) angles[s] = list.filter(x => x !== a.id);
-        else if (list.length < 3) angles[s] = [...list, a.id];
-        c.setAttribute('aria-pressed', String(on()));
-      });
-      chips.append(c);
-    }
-    row.append(name, chips);
-    g3.append(row);
-  }
   const g2 = group('notify', T('Email alerts', 'התראות במייל'), [
     ['off', T('Off', 'כבוי')],
     ['all', [T('Morning brief', 'תדריך בוקר'), T('Every morning before the open: what happened to your tickers, in 60 seconds.', 'כל בוקר לפני הפתיחה: מה קרה למניות שלך, ב-60 שניות.')]],
@@ -293,7 +258,7 @@ function setupFeed(prefs) {
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', T('Your watchlist', 'רשימת המעקב שלך')), g1, g3, g2, alertBox, note, go);
+  app.replaceChildren(top, el('h1', '', T('Your watchlist', 'רשימת המעקב שלך')), g1, g2, alertBox, note, go);
 }
 
 // ---------- screen 3: section ----------
@@ -321,9 +286,7 @@ function storyCard(s, lead) {
   if (isSaved(s.id)) a.classList.add('saved');
   const meta = el('div', 'meta');
   const n = (s.sources || []).length;
-  meta.append(patch(s.label));
-  if (s._angle) meta.append(el('span', 'angle-chip', angleName(s._angle)));
-  meta.append(el('span', 'time', `${n === 1 ? T('1 source · ', 'מקור אחד · ') : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
+  meta.append(patch(s.label), el('span', 'time', `${n === 1 ? T('1 source · ', 'מקור אחד · ') : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
   a.append(meta, el('h3', 'card-title', pick(s.headline)), el('p', 'card-text clamp2', (HE && s.bottom_line_he) || s.bottom_line || ''));
   return a;
 }
@@ -486,8 +449,7 @@ async function section(prefs, slug) {
 
   const base = baselineFor(slug);
   let marked = false;
-  const render = ({ stories: raw, topic: info }) => {
-    const stories = withAngles(raw, slug, prefs);
+  const render = ({ stories, topic: info }) => {
     if (!marked) { marked = true; chartP.then(ch => ch && ch.mark(stories)); }
     block.querySelector('.catchup')?.remove();
     const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
@@ -514,7 +476,7 @@ async function section(prefs, slug) {
     const isNew = s => !base || s.updated_at > base || (!isRead(s.id) && Date.now() - new Date(s.updated_at) < 864e5);
     const fresh = stories.filter(isNew);
     const older = stories.filter(s => !isNew(s));
-    fresh.sort((a, b) => rankScore(b) - rankScore(a) || (b.updated_at > a.updated_at ? 1 : -1));
+    fresh.sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
 
     const secHead = (title, note, cls) => {
       const h = el('div', cls ? `sec-head ${cls}` : 'sec-head');
@@ -571,11 +533,11 @@ async function sinceCard(prefs, box) {
   const feeds = await Promise.allSettled(prefs.topics.map(async s => {
     const d = FEED.get(s) || await getJSON(`/api/stories?topic=${s}`);
     if (!FEED.has(s)) FEED.set(s, d);
-    return withAngles(d.stories, s, prefs).map(st => ({ ...st, slug: s }));
+    return d.stories.map(st => ({ ...st, slug: s }));
   }));
   if (!document.body.contains(box)) return;
   const fresh = feeds.flatMap(f => f.status === 'fulfilled' ? f.value : []).filter(st => st.updated_at > from);
-  const top = fresh.filter(st => st.importance >= 6 || (st._angle && st.importance >= 4)).sort((a, b) => rankScore(b) - rankScore(a) || (b.updated_at > a.updated_at ? 1 : -1)).slice(0, 3);
+  const top = fresh.filter(st => st.importance >= 6).sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1)).slice(0, 3);
   const head = el('div', 'since-head');
   head.append(el('span', 'eyebrow', SINCE_BASE ? T(`Since you last checked · ${whenText(SINCE_BASE)}`, `מאז שבדקת · ${whenText(SINCE_BASE)}`) : T('Last 24 hours', '24 השעות האחרונות')));
   const x = el('button', 'since-x', '×');
@@ -601,9 +563,7 @@ async function sinceCard(prefs, box) {
     tag.append(tt?.ticker || topicName(tt));
     const txt = el('span', 'since-text');
     const meta = el('span', 'since-meta');
-    meta.append(tag);
-    if (st._angle) meta.append(el('span', 'angle-chip', angleName(st._angle)));
-    meta.append(el('span', 'time', timeAgo(st.updated_at)), bars(st.importance || 0));
+    meta.append(tag, el('span', 'time', timeAgo(st.updated_at)), bars(st.importance || 0));
     txt.append(meta, el('span', 'since-title', pick(st.headline)));
     a.append(txt);
     list.append(el('li')); list.lastChild.append(a);
