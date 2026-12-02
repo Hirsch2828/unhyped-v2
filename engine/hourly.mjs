@@ -172,7 +172,7 @@ ACCURACY RULES (most important):
 
 LABEL: "official" ONLY when one of the provided articles is published by the company/club/body itself (its newsroom, investor relations, press-release wire) or is an official filing or regulator notice. Media coverage of an announcement, however many outlets, is "report". "rumor" = a single non-official source, or unconfirmed claims. label_reason: one short sentence saying who supports the main claim ("Tesla's proxy filing sets the date." / "Reuters reported the talks; the companies have not confirmed.").
 
-LENGTH: readers should spend about 3 minutes and come away really understanding the story. Aim for 600-900 English words in total across sections when the articles support it. Depth comes from facts, context and explanation found in the articles (use full_text when given), never from repetition or filler.
+LENGTH: readers should spend about 3 minutes and come away really understanding the story. Aim for 700-1000 English words in total across sections; go below 500 only when the articles are really thin. Depth comes from facts, context and explanation found in the articles (use full_text when given), never from repetition or filler.
 
 SECTIONS (plain English, short sentences, explain any jargon, no emojis; "he" = the same in natural, simple Hebrew):
 - bottom_line (required, 40-60 words): the one fact that changes my understanding, with its key number if there is one.
