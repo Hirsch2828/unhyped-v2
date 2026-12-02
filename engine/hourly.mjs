@@ -66,7 +66,7 @@ async function decodeGoogleNews(url) {
 }
 function articleText(html) {
   const body = html.replace(/<(script|style|noscript|svg|header|footer|nav|aside|form)[\s\S]*?<\/\1>/gi, ' ');
-  const paras = [...body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map(m => cleanText(m[1])).filter(t => t.length > 60 && !/cookie|subscribe|newsletter|all rights reserved|sign up|advertis/i.test(t));
+  const paras = [...body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map(m => cleanText(m[1])).filter(t => t.length > 60 && !/cookie|subscribe|newsletter|all rights reserved|sign up|advertis|outdated browser|betting content|enable javascript/i.test(t));
   return paras.join('\n').slice(0, 5000);
 }
 async function fullText(a) {
@@ -92,7 +92,7 @@ function cleanText(s) {
   if (!s) return '';
   return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#39;|&#039;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
     .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function tag(block, name) {
@@ -162,7 +162,7 @@ const writerSystem = (topic) => `You are the editor of Unhyped, a calm news app 
 Topic: ${topic.name_en} (type: ${topic.kind}). You turn the provided articles into one short, accurate brief.
 
 ACCURACY RULES (most important):
-1. Use only facts in the provided articles (title, summary, publisher, date). Never add facts, numbers, prices, quotes, dates or analyst names from memory.
+1. Use only facts in the provided articles (title, summary, full_text when given, publisher, date). Never add facts, numbers, prices, quotes, dates or analyst names from memory.
 2. Keep who said it, what exactly they did, and the stage. Use precise verbs: "filed", "announced", "reported", "alleged", "denied", "targeted", "is in talks". Never turn an allegation into a fact, a plan into a done deal, a target date into an achievement, or a company's statement into a government's.
 3. If one side accuses or sues, include the other side's response when the articles have it.
 4. Numbers: give the unit, what is counted (for example registrations, not deliveries), the comparison base (vs last year, vs last month) and the date. When sources disagree, attribute each number ("Fortune estimated X; WSJ reported Y").
@@ -172,24 +172,31 @@ ACCURACY RULES (most important):
 
 LABEL: "official" ONLY when one of the provided articles is published by the company/club/body itself (its newsroom, investor relations, press-release wire) or is an official filing or regulator notice. Media coverage of an announcement, however many outlets, is "report". "rumor" = a single non-official source, or unconfirmed claims. label_reason: one short sentence saying who supports the main claim ("Tesla's proxy filing sets the date." / "Reuters reported the talks; the companies have not confirmed.").
 
-SECTIONS (plain English, short sentences, no emojis; "he" = the same in natural, simple Hebrew):
-- bottom_line (required, 25-40 words): the one fact that changes my understanding, with its key number if there is one.
-- what_changed (only when an EXISTING story is given, else ""): one sentence on what is new since the last version.
-- what_happened (required, 45-80 words): who did what, when, at what stage, and the response.
-- why_it_matters (required, 25-45 words): the concrete consequence of THIS event, not a general statement.
-- key_numbers: 0-4 items {"value":"9,211","what":"Tesla registrations in France in November, up 479% vs a year earlier"}. Only numbers stated in the articles. [] if none.
-- impact_company (30-60 words or ""): the mechanism (revenue, costs, capacity, legal, leadership) and what is still undisclosed. ${topic.kind === 'sports_team' ? 'For a team: effect on the squad and results.' : topic.kind === 'field' ? 'For a field: effect on the main companies in it.' : ''}
-- impact_stock (20-45 words or ""): ${topic.kind === 'sports_team' ? 'league table and season.' : 'only a measured move with ticker, date and size from the articles, or a clearly stated scenario. "" if nothing concrete.'}
-- bull_case and bear_case (each 20-40 words, or both ""): the strongest argument on each side, with the assumption it depends on.
-- analysts (20-50 words or ""): only NAMED firms or analysts with their view, rating or target. "" if no named analyst.
-- what_to_watch (20-45 words or ""): the next dated event or document that would move this story (vote, filing, launch, earnings date). Mark estimated dates as estimates.
-- unknowns (15-35 words or ""): the most important thing still not known (deal terms, timing, purchase commitments, response).
+LENGTH: readers should spend about 3 minutes and come away really understanding the story. Aim for 600-900 English words in total across sections when the articles support it. Depth comes from facts, context and explanation found in the articles (use full_text when given), never from repetition or filler.
+
+SECTIONS (plain English, short sentences, explain any jargon, no emojis; "he" = the same in natural, simple Hebrew):
+- bottom_line (required, 40-60 words): the one fact that changes my understanding, with its key number if there is one.
+- what_changed (only when an EXISTING story is given, else ""): 1-2 sentences on what is new since the last version.
+- background (60-100 words or ""): the context a newcomer needs to follow this story: what the company, product, deal, case or person is, and how we got here. Here you may use well-established general knowledge (what a company does, what a term means), but no new numbers, dates or claims that are not in the articles.
+- what_happened (required, 100-160 words): who did what, when, at what stage, the details that matter, and the other side's response.
+- timeline: 0-6 items {"date":"Nov 27","event":"Tesla filed acquisition plans with Germany's antitrust office"}, oldest first, only dates in the articles. [] if none.
+- why_it_matters (required, 60-100 words): the concrete consequences of THIS event and for whom.
+- key_numbers: 0-6 items {"value":"9,211","what":"Tesla registrations in France in November, up 479% vs a year earlier"}. Only numbers stated in the articles. [] if none.
+- impact_company (60-100 words or ""): the mechanism (revenue, costs, capacity, demand, legal, leadership), the size if known, and what is still undisclosed. ${topic.kind === 'sports_team' ? 'For a team: effect on the squad and results.' : topic.kind === 'field' ? 'For a field: effect on the main companies in it.' : ''}
+- impact_stock (60-100 words${topic.kind === 'public_company' ? ', required' : ' or ""'}): ${topic.kind === 'sports_team' ? 'effect on the league table and the season.' : 'HOW this news could affect the share price: which part of the valuation it touches (growth, margins, risk, sentiment), what would make the effect bigger or smaller, and any measured move with ticker, date and size from the articles. Never invent a move; never say the news caused a move unless an article says so.'}
+- for_you (40-70 words or ""): what this means in plain words for someone who ${topic.kind === 'public_company' ? 'holds or follows the stock: what changes for them, what risk or opportunity to understand. No advice, never buy/sell/hold.' : 'follows this topic.'}
+- bull_case and bear_case (each 40-70 words, or both ""): the strongest argument on each side and the assumption it depends on.
+- analysts (30-80 words or ""): only NAMED firms or analysts with their view, rating or target. "" if no named analyst.
+- what_to_watch (40-80 words or ""): the next dated events or documents that would move this story (vote, filing, launch, earnings date, court date) and what to look for in them. Mark estimated dates as estimates.
+- unknowns (30-60 words or ""): the most important things still not known and why they matter.
+- key_terms: 0-3 items {"term":"exchange ratio","meaning":"how many shares of the buyer each share of the target turns into"} for jargon used in the story. [] if none.
+- label_reason and importance_reason: see below.
 
 IMPORTANCE: importance_reason = one short sentence on why this matters at its current stage and size ("Possible $1T+ merger, still only in talks." / "Routine meeting date; agenda has no surprises.").
 
 If an EXISTING story is given, update it with the new articles, keep facts that are still true, and fill what_changed.
 Return JSON only, in this shape:
-{"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_changed":"","what_happened":"","why_it_matters":"","key_numbers":[{"value":"","what":""}],"impact_company":"","impact_stock":"","bull_case":"","bear_case":"","analysts":"","what_to_watch":"","unknowns":"","label_reason":"","importance_reason":""},"he":{"same keys, Hebrew":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","source_url":""}]}`;
+{"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_changed":"","background":"","what_happened":"","timeline":[{"date":"","event":""}],"why_it_matters":"","key_numbers":[{"value":"","what":""}],"impact_company":"","impact_stock":"","for_you":"","bull_case":"","bear_case":"","analysts":"","what_to_watch":"","unknowns":"","key_terms":[{"term":"","meaning":""}],"label_reason":"","importance_reason":""},"he":{"same keys, Hebrew":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","source_url":""}]}`;
 
 // Backup dedupe: join an existing story when the headlines share most of their important words.
 function closestStory(topic, recent, arts) {
@@ -230,7 +237,7 @@ const titleKey = (t) => String(t || '').toLowerCase().replace(/&#?[a-z0-9]+;/g, 
 
 // ---------- checks (same as n8n "Validate & build row") ----------
 const REQUIRED = ['bottom_line', 'what_happened', 'why_it_matters', 'label_reason', 'importance_reason'];
-const OPTIONAL = ['what_changed', 'impact_company', 'impact_stock', 'bull_case', 'bear_case', 'analysts', 'what_to_watch', 'unknowns'];
+const OPTIONAL = ['what_changed', 'background', 'for_you', 'impact_company', 'impact_stock', 'bull_case', 'bear_case', 'analysts', 'what_to_watch', 'unknowns'];
 const FILLER = /^(not enough information|not relevant|n\/a|none|אין מספיק מידע|לא רלוונטי)\.?$/i;
 function validate(j, g) {
   if (j.error || !j.candidates) return { why: 'Gemini error: ' + JSON.stringify(j.error || j).slice(0, 200) };
@@ -243,7 +250,10 @@ function validate(j, g) {
     if (!sec) return { why: 'missing sections.' + lang };
     for (const k of REQUIRED) if (typeof sec[k] !== 'string' || !sec[k].trim()) return { why: `missing ${lang}.${k}` };
     for (const k of OPTIONAL) sec[k] = typeof sec[k] === 'string' && !FILLER.test(sec[k].trim()) ? sec[k].trim() : '';
-    sec.key_numbers = (Array.isArray(sec.key_numbers) ? sec.key_numbers : []).filter(n => n && n.value && n.what).slice(0, 4).map(n => ({ value: String(n.value), what: String(n.what) }));
+    const list = (v, a, b, max) => (Array.isArray(v) ? v : []).filter(n => n && n[a] && n[b]).slice(0, max).map(n => ({ [a]: String(n[a]), [b]: String(n[b]) }));
+    sec.key_numbers = list(sec.key_numbers, 'value', 'what', 6);
+    sec.timeline = list(sec.timeline, 'date', 'event', 6);
+    sec.key_terms = list(sec.key_terms, 'term', 'meaning', 3);
   }
   if (/[\u0590-\u05FF]/.test(JSON.stringify(s.sections.en))) return { why: 'Hebrew inside English text' };
   // a section exists in Hebrew only if it exists in English
@@ -304,7 +314,7 @@ async function runTopic(topic, stats) {
         articles: (await withFullText(arts)).map(a => ({ url: a.url, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at, full_text: a.text || undefined })),
         existing_story: existing ? { headline: existing.headline, sections: existing.sections } : null,
       }) }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 16000, thinkingConfig: { thinkingLevel: 'low' } },
     });
     stats.ai_calls++;
     const v = validate(wj, g);

@@ -542,3 +542,9 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .imp-meter { display: flex; gap: 3px; }
 .imp-meter i { width: 14px; height: 6px; border-radius: 3px; background: var(--chip); }
 .imp-meter i.f { background: var(--accent, var(--ink)); }
+.list-timeline, .list-key_terms { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.list-timeline li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; font-size: 15px; line-height: 22px; color: var(--ink2); }
+.list-timeline b { font: 600 12px/22px var(--mono); color: var(--ink); text-transform: uppercase; }
+.list-key_terms li { font-size: 15px; line-height: 22px; color: var(--ink2); }
+.list-key_terms b { color: var(--ink); margin-inline-end: 6px; }
+.list-key_terms b::after { content: ':'; }

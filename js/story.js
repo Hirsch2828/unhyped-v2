@@ -18,20 +18,24 @@ const status = document.getElementById('status');
 
 const SECTIONS = [
   ['what_happened', T('What happened', 'מה קרה')],
+  ['background', T('Background', 'רקע')],
+  ['timeline', T('Timeline', 'ציר זמן')],
   ['why_it_matters', T('Why it matters', 'למה זה חשוב')],
   ['impact_company', T('Company impact', 'השפעה על החברה')],
-  ['impact_stock', T('Stock impact', 'השפעה על המניה')],
+  ['impact_stock', T('How it could affect the stock', 'איך זה יכול להשפיע על המניה')],
+  ['for_you', T('What it means for you', 'מה זה אומר עבורך')],
   ['bull_bear', T('Bull vs. Bear', 'שורים מול דובים')],
   ['analysts', T('Analysts', 'אנליסטים')],
   ['what_to_watch', T('What to watch next', 'מה לעקוב אחריו')],
   ['unknowns', T('Still unknown', 'מה עוד לא ידוע')],
+  ['key_terms', T('Key terms', 'מושגים')],
 ];
 // Empty or filler sections are not shown at all
 const EMPTY = new Set(['', 'Not enough information', 'Not relevant', 'אין מספיק מידע', 'לא רלוונטי']);
 const has = (v) => typeof v === 'string' && !EMPTY.has(v.trim().replace(/\.$/, ''));
 const tier = (n) => n >= 8 ? ['high', T('High importance', 'חשיבות גבוהה')] : n >= 6 ? ['medium', T('Medium importance', 'חשיבות בינונית')] : ['low', T('Low importance', 'חשיבות נמוכה')];
-const SECTIONS_TEAM = { impact_company: T('Team impact', 'השפעה על הקבוצה'), impact_stock: T('Table & season', 'טבלה ועונה') };
-const SECTIONS_FIELD = { impact_company: T('Impact on the field', 'השפעה על התחום'), impact_stock: T('Market impact', 'השפעה על השוק') };
+const SECTIONS_TEAM = { impact_company: T('Team impact', 'השפעה על הקבוצה'), impact_stock: T('Table & season', 'טבלה ועונה'), for_you: T('What it means for fans', 'מה זה אומר לאוהדים') };
+const SECTIONS_FIELD = { impact_company: T('Impact on the field', 'השפעה על התחום'), impact_stock: T('Market impact', 'השפעה על השוק'), for_you: T('What it means for you', 'מה זה אומר עבורך') };
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -104,9 +108,10 @@ async function showStory(id) {
   const parts = el('div', 'sections');
   let shown = 0;
   for (const [key, label] of SECTIONS) {
-    if (key === 'bull_bear' ? !(has(en.bull_case) && has(en.bear_case)) : !has(en[key])) continue;
+    const LISTS = { timeline: ['date', 'event'], key_terms: ['term', 'meaning'] };
+    if (LISTS[key] ? !(Array.isArray(en[key]) && en[key].length) : key === 'bull_bear' ? !(has(en.bull_case) && has(en.bear_case)) : !has(en[key])) continue;
     const d = el('details', 'section');
-    if (shown === 0) d.open = true;
+    d.open = true; // long-form: everything is open, tap a title to fold it
     shown++;
     const sum = el('summary');
     sum.append(el('span', 'num', String(shown).padStart(2, '0')), el('span', 'label', names[key] || label));
@@ -116,6 +121,11 @@ async function showStory(id) {
       const bull = el('p'); bull.append(el('span', 'label-inline', T('BULL', 'שורי')), en.bull_case);
       const bear = el('p'); bear.append(el('span', 'label-inline', T('BEAR', 'דובי')), en.bear_case);
       body.append(bull, bear);
+    } else if (LISTS[key]) {
+      const [a, b] = LISTS[key];
+      const ul = el('ul', `list-${key}`);
+      for (const it of en[key]) { const li = el('li'); li.append(el('b', '', it[a]), el('span', '', it[b])); ul.append(li); }
+      body.append(ul);
     } else body.append(el('p', '', en[key]));
     d.append(body);
     parts.append(d);
@@ -185,7 +195,7 @@ function actions(story, en) {
     const stop = () => { speechSynthesis.cancel(); listen.classList.remove('on'); listen.setAttribute('aria-pressed', 'false'); listen.children[1].textContent = T('Listen', 'האזנה'); };
     listen.addEventListener('click', () => {
       if (listen.classList.contains('on')) return stop();
-      const text = [headline, en.bottom_line, en.what_changed, en.what_happened, en.why_it_matters, en.what_to_watch]
+      const text = [headline, en.bottom_line, en.what_changed, en.what_happened, en.why_it_matters, en.impact_stock, en.for_you, en.what_to_watch]
         .filter(has).join('. ');
       const u = new SpeechSynthesisUtterance(text);
       u.lang = HE ? 'he-IL' : 'en-US'; u.rate = 1.02;
