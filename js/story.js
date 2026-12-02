@@ -66,7 +66,10 @@ async function showStory(id) {
   const headline = pick(story.headline);
   document.title = `${headline} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
-  document.getElementById('back').href = `/?topic=${t.slug}`;
+  const back = document.getElementById('back');
+  back.href = `/?topic=${t.slug}`;
+  // go back to where the reader came from (Saved, a feed, the briefing) and keep its scroll position
+  if (document.referrer.startsWith(location.origin) && history.length > 1) back.addEventListener('click', e => { e.preventDefault(); history.back(); });
   document.getElementById('top-title').textContent = `${topicName(t)} · ${T('Story', 'כתבה')}`;
   status.textContent = '';
 
@@ -134,13 +137,20 @@ async function showStory(id) {
   const src = el('section', 'sources');
   const srcList = el('div', 'source-list');
   src.append(el('div', 'eyebrow', T('Sources', 'מקורות')), srcList);
-  for (const s of story.sources) {
+  story.sources.forEach((s, i) => {
     const a = el('a', 'source-link');
     a.append(el('span', '', `${s.publisher || T('Source', 'מקור')}: ${s.title || s.url}`), el('span', '', '↗'));
     a.href = s.url;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
+    if (i >= 3) a.hidden = true; // first 3 visible, the rest behind a button
     srcList.append(a);
+  });
+  if (story.sources.length > 3) {
+    const more = el('button', 'more-sources', T(`Show all ${story.sources.length} sources`, `הצגת כל ${story.sources.length} המקורות`));
+    more.type = 'button';
+    more.addEventListener('click', () => { srcList.querySelectorAll('[hidden]').forEach(x => { x.hidden = false; }); more.remove(); });
+    src.append(more);
   }
 
   const head = el('div', 'story-head');

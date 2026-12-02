@@ -335,7 +335,8 @@ async function section(prefs, slug) {
   const tabs = el('div', 'seg');
   tabs.setAttribute('role', 'tablist');
   for (const s of prefs.topics) {
-    const b = el('button', 'tab', topicName(topicBySlug(s)) || s);
+    const tt = topicBySlug(s), full = topicName(tt) || s;
+    const b = el('button', 'tab', full.length > 14 && tt && tt.ticker ? tt.ticker : full); // long names: show the ticker
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
@@ -453,7 +454,7 @@ function savedScreen() {
   const sub = el('p', 'muted', list.length ? `${nStories(list.length)}, ${where}` : '');
   const parts = [chrome, h, sub, accountBox()];
   if (list.length) {
-    const l = el('div', 'story-list');
+    const l = el('div', 'story-list saved-list');
     for (const s of list) { const c = storyCard(s); c.style.setProperty('--accent', `var(--${s.slug}, var(--ink))`); l.append(c); }
     parts.push(l);
   } else {
