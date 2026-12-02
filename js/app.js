@@ -29,12 +29,17 @@ function el(tag, cls, text) {
   return e;
 }
 function patch(label) { return el('span', `patch patch-${label}`, LABELS[label] || label.toUpperCase()); }
-async function getJSON(url) {
-  const res = await fetch(url);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Request failed');
-  return data;
+async function getJSON(url, tries = 2) {
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(8000) }); // never hang on a slow request
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    } catch (err) { if (i >= tries) throw err; }
+  }
 }
+const FEED = new Map(); // slug -> last loaded { stories, topic }, so switching topics shows stories at once
 function header(center) {
   const h = el('header', 'top');
   const logo = el('span', 'logo', 'unhyped');
@@ -223,9 +228,8 @@ function setupFeed(prefs) {
 // "Since your last visit" compares with the visit before this one. The baseline is kept for
 // this browser tab, so reading a story and coming back doesn't wipe the list. A reload starts over.
 function baselineFor(slug) {
-  const nav0 = performance.getEntriesByType('navigation')[0];
   const key = 'unhyped.base.' + slug;
-  let base = nav0 && nav0.type === 'reload' ? null : sessionStorage.getItem(key);
+  let base = sessionStorage.getItem(key); // same tab = same visit, also after a reload or language switch
   if (base === null) {
     const visits = store.get(VISITS) || {};
     base = visits[slug] || '';
@@ -363,10 +367,10 @@ async function section(prefs, slug) {
   const chartP = stockParts(t, quoteSlot, rangeSlot).catch(err => { console.warn('no price', err.message); return null; });
 
   const base = baselineFor(slug);
-  try {
-    const { stories, topic: info } = await getJSON(`/api/stories?topic=${slug}`);
-    if (!document.body.contains(body)) return; // user switched tab meanwhile
-    chartP.then(ch => ch && ch.mark(stories));
+  let marked = false;
+  const render = ({ stories, topic: info }) => {
+    if (!marked) { marked = true; chartP.then(ch => ch && ch.mark(stories)); }
+    block.querySelector('.catchup')?.remove();
     const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
     const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
     head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
@@ -392,8 +396,9 @@ async function section(prefs, slug) {
       const chip = el('span', `mood-chip mood-${m}`, T(`Mood ${m}`, `אווירה ${{ positive: 'חיובית', negative: 'שלילית', mixed: 'מעורבת' }[m]}`));
       eyebrow.append(chip);
     } else delete document.body.dataset.mood;
-    const fresh = base ? stories.filter(s => s.updated_at > base) : stories;
-    const older = base ? stories.filter(s => s.updated_at <= base) : [];
+    const isNew = s => !base || s.updated_at > base || (!isRead(s.id) && Date.now() - new Date(s.updated_at) < 864e5);
+    const fresh = stories.filter(isNew);
+    const older = stories.filter(s => !isNew(s));
     fresh.sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
 
     const secHead = (title, note, cls) => {
@@ -401,7 +406,7 @@ async function section(prefs, slug) {
       h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
       return h;
     };
-    const parts = [secHead(base ? T('Since your last visit', 'מאז הביקור האחרון') : T('Latest', 'אחרונות'), fresh.length ? T(`${fresh.length} new`, `${fresh.length} חדשות`) : '')];
+    const parts = [secHead(base ? T('Since your last visit', 'מאז הביקור האחרון') : T('Latest', 'אחרונות'), fresh.length ? T(`${fresh.length} to read`, `${fresh.length} לקריאה`) : '')];
     if (fresh.length) {
       const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {
@@ -416,9 +421,22 @@ async function section(prefs, slug) {
       const l = el('div', 'story-list'); older.forEach(s => l.append(storyCard(s))); parts.push(l);
     }
     body.replaceChildren(...parts);
+  };
+
+  const cached = FEED.get(slug);
+  if (cached) render(cached);
+  try {
+    const data = await getJSON(`/api/stories?topic=${slug}`);
+    if (!document.body.contains(body)) return; // user switched tab meanwhile
+    FEED.set(slug, data);
+    if (!cached || JSON.stringify(cached.stories) !== JSON.stringify(data.stories)) render(data);
   } catch (err) {
     console.error(err);
-    body.replaceChildren(el('p', 'muted', T('Could not load stories. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));
+    if (cached || !document.body.contains(body)) return; // keep what is on screen
+    const retry = el('button', 'account-btn', T('Try again', 'לנסות שוב'));
+    retry.type = 'button';
+    retry.addEventListener('click', () => section(prefs, slug));
+    body.replaceChildren(el('p', 'muted', T('Could not load stories.', 'לא הצלחנו לטעון את הכתבות.')), retry);
   }
 }
 

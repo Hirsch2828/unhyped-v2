@@ -6,6 +6,19 @@ import { supabase } from '../lib/supabase.js';
 const UUID = /^[0-9a-f-]{36}$/i;
 const SLUG = /^[a-z0-9-]{1,40}$/;
 
+// The same article reached two ways (Google News link and direct link) counts once; keep the direct link.
+const titleKey = (t) => String(t || '').toLowerCase().replace(/\s+[-|–—]\s+[^-|–—]+$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function dedupeSources(list) {
+  const out = new Map();
+  for (const src of list || []) {
+    const k = titleKey(src.title) || src.url;
+    const had = out.get(k);
+    if (!had || (String(had.url).includes('news.google.') && !String(src.url).includes('news.google.'))) out.set(k, src);
+  }
+  return [...out.values()];
+}
+const clean = (st) => (st ? { ...st, sources: dedupeSources(st.sources) } : st);
+
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -29,7 +42,7 @@ export default async function handler(req, res) {
         .eq('id', id).eq('hidden', false).maybeSingle();
       if (error) throw error;
       if (!data) return res.status(404).json({ error: 'Story not found' });
-      return res.status(200).json({ story: data });
+      return res.status(200).json({ story: clean(data) });
     }
 
     if (topic) {
@@ -45,7 +58,7 @@ export default async function handler(req, res) {
         .eq('topic_id', t.id).eq('hidden', false)
         .order('updated_at', { ascending: false }).limit(50);
       if (error) throw error;
-      return res.status(200).json({ topic: t, stories: data });
+      return res.status(200).json({ topic: t, stories: (data || []).map(clean) });
     }
 
     return res.status(400).json({ error: 'Unknown request' });

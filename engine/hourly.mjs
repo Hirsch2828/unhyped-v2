@@ -122,7 +122,9 @@ Topic: ${topic.name_en} (type: ${topic.kind}).
 Hard rules:
 1. Use only facts from the provided articles. Every claim must cite a source URL from the input.
 2. If there is no information for a section, write exactly "Not enough information" in the "en" object, and exactly "אין מספיק מידע" in the "he" object. Never put Hebrew in "en". Never invent analyst opinions, numbers, prices or quotes.
-3. Never say buy, sell or hold. Label: "official" = the company/club/body itself or an official filing confirms it. "report" = credible media report, not confirmed officially. "rumor" = a single non-official source, or unconfirmed claims.
+3. Never say buy, sell or hold. Label: "official" ONLY when one of the provided articles is published by the company/club/body itself (its newsroom, investor relations, press release wire) or is an official filing or regulator notice. Media coverage of an announcement, however many outlets, is "report". "report" = credible media report, not confirmed by a primary source in the input. "rumor" = a single non-official source, or unconfirmed claims.
+4. When you mention a share price or a listing, name the ticker and the exchange (for example "NVDA on Nasdaq"). If the articles do not say which ticker or exchange, say the price is "reported" and do not guess.
+5. When sources give different numbers for the same thing, say so and attribute each number ("Reuters put it at X, Bloomberg at Y").
 
 Style: plain English, short sentences, no hype, no clickbait, no emojis. 1-3 sentences per section.
 Write every text field twice: "en" in English and "he" in natural, simple Hebrew with the same meaning.
@@ -159,6 +161,25 @@ function closestStory(topic, recent, arts) {
   }
   return bestScore >= 0.6 ? best : null;
 }
+
+// "official" needs a primary source in the input: the company itself, a press-release wire, or a government/regulator site.
+// Otherwise it becomes "report" (never "rumor", so the feed does not turn red).
+function hasPrimarySource(topic, arts) {
+  const name = String(topic.name_en || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+  const wires = /(business wire|businesswire|pr newswire|prnewswire|globenewswire|globe newswire|sec\.gov|\.gov\b|investor relations|newsroom)/i;
+  return arts.some(a => {
+    const pub = String(a.publisher || '').toLowerCase().replace(/[^a-z0-9. ]/g, '').trim();
+    let host = '';
+    try { host = new URL(a.url).hostname.replace(/^www\./, ''); } catch {}
+    if (wires.test(pub) || wires.test(host)) return true;
+    if (name && (pub === name || pub === name + '.com' || new RegExp('^' + name + ' (newsroom|ir|investors?|inc|corp|corporation|fc|football club)$').test(pub))) return true;
+    const first = name.split(' ')[0];
+    return first && host && !host.includes('google.') && (host === first + '.com' || host.endsWith('.' + first + '.com'));
+  });
+}
+
+// Same article reached two ways (Google News link and direct link) counts once.
+const titleKey = (t) => String(t || '').toLowerCase().replace(/\s+[-|–—]\s+[^-|–—]+$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 // ---------- checks (same as n8n "Validate & build row") ----------
 const KEYS = ['bottom_line', 'what_happened', 'why_it_matters', 'impact_company', 'impact_stock', 'if_you_hold', 'sentiment_note', 'bull_case', 'bear_case', 'analysts'];
@@ -236,7 +257,8 @@ async function runTopic(topic, stats) {
 
     const now = new Date().toISOString();
     const merged = [...(existing ? existing.sources || [] : [])];
-    for (const a of arts) if (!merged.some(m => m.url === a.url)) merged.push({ url: a.url, title: a.title, publisher: a.publisher, published_at: a.published_at });
+    if (v.s.label === 'official' && !hasPrimarySource(topic, [...arts, ...merged])) { v.s.label = 'report'; log('  label official -> report (no primary source)'); }
+    for (const a of arts) if (!merged.some(m => m.url === a.url || titleKey(m.title) === titleKey(a.title))) merged.push({ url: a.url, title: a.title, publisher: a.publisher, published_at: a.published_at });
     let res;
     if (existing && existing.edited_by_admin) {
       res = await sb.from('stories').update({ sources: merged, updated_at: now }).eq('id', existing.id); // admin text stays

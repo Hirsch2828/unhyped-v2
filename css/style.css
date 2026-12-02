@@ -1,7 +1,7 @@
 /* Unhyped design v4: "liquid glass newsroom" + Dynamic Island, depth and a mood sky.
    Light and dark. Follows the phone unless the user picks one (data-theme on <html>). */
 :root {
-  --bg: #F2F1EC; --surface: #FFFFFF; --ink: #0E1216; --ink2: #5A646E; --ink3: #8D959D;
+  --bg: #F2F1EC; --surface: #FFFFFF; --ink: #0E1216; --ink2: #5A646E; --ink3: #6B747D;
   --line: rgba(14, 18, 22, 0.08); --chip: rgba(14, 18, 22, 0.05);
   --glass: rgba(250, 249, 245, 0.78); --glass-hi: rgba(255, 255, 255, 0.55); --glass-edge: rgba(255, 255, 255, 0.9); --glass-line: rgba(14, 18, 22, 0.08);
   --shadow: 0 1px 2px rgba(14, 18, 22, 0.04), 0 12px 32px -16px rgba(14, 18, 22, 0.18);
@@ -15,7 +15,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #07080A; --surface: #111317; --ink: #F1F3F5; --ink2: #A0A8B1; --ink3: #7C858F;
+    --bg: #07080A; --surface: #111317; --ink: #F1F3F5; --ink2: #A0A8B1; --ink3: #9AA2AB;
     --line: rgba(255, 255, 255, 0.07); --chip: rgba(255, 255, 255, 0.06);
     --glass: rgba(22, 24, 29, 0.72); --glass-hi: rgba(255, 255, 255, 0.07); --glass-edge: rgba(255, 255, 255, 0.10); --glass-line: rgba(255, 255, 255, 0.08);
     --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 40px -20px rgba(0, 0, 0, 0.8);
@@ -26,7 +26,7 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #07080A; --surface: #111317; --ink: #F1F3F5; --ink2: #A0A8B1; --ink3: #7C858F;
+  --bg: #07080A; --surface: #111317; --ink: #F1F3F5; --ink2: #A0A8B1; --ink3: #9AA2AB;
   --line: rgba(255, 255, 255, 0.07); --chip: rgba(255, 255, 255, 0.06);
   --glass: rgba(22, 24, 29, 0.72); --glass-hi: rgba(255, 255, 255, 0.07); --glass-edge: rgba(255, 255, 255, 0.10); --glass-line: rgba(255, 255, 255, 0.08);
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 40px -20px rgba(0, 0, 0, 0.8);
@@ -63,7 +63,7 @@ p { text-wrap: pretty; }
 .price, .change, .range-labels, .time, .count, .gauge b, .imp, .island-text { font-variant-numeric: tabular-nums; }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
-.app { max-width: 480px; margin: 0 auto; padding: 0 16px 120px; }
+.app { max-width: 480px; margin: 0 auto; padding: 0 16px calc(140px + env(safe-area-inset-bottom)); }
 .icon { display: block; }
 .muted { color: var(--ink2); margin: 0 0 16px; }
 .small { font-size: 14px; line-height: 20px; }
@@ -139,13 +139,13 @@ h1 { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -1.1p
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), inset 0 0 0 1px rgba(255,255,255,0.06); }
 .story-card.lead .card-title { font-size: 25px; line-height: 31px; letter-spacing: -0.8px; margin-top: 14px; }
 .story-card.lead .card-text { color: rgba(255,255,255,0.75); }
-.story-card.lead .time { color: rgba(255,255,255,0.6); }
+.story-card.lead .time { color: rgba(255,255,255,0.75); }
 .story-card.lead .imp i { background: rgba(255,255,255,0.2); } .story-card.lead .imp i.f { background: #fff; }
 .story-card.lead .patch { background: rgba(255,255,255,0.14); color: #fff; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .story-card.lead .patch-rumor { background: var(--rumor); }
 
 .meta { display: flex; align-items: center; gap: 10px; }
-.time { font: 500 11px/16px var(--mono); color: var(--ink3); letter-spacing: 0.4px; text-transform: uppercase; }
+.time { font: 500 12px/16px var(--mono); color: var(--ink3); letter-spacing: 0.4px; text-transform: uppercase; }
 .patch { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 999px; font: 600 10.5px/1 var(--mono); letter-spacing: 0.8px; }
 .patch::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .patch-official { color: var(--official); background: color-mix(in srgb, var(--official) 13%, transparent); }
@@ -312,7 +312,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, .pick:focus-visibl
 }
 
 /* ---------- v4: fade the page out behind the floating dock ---------- */
-.dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(-14px - env(safe-area-inset-bottom)); height: 130px; z-index: -1; pointer-events: none;
+.dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(-14px - env(safe-area-inset-bottom)); height: 100px; z-index: -1; pointer-events: none;
   background: linear-gradient(to top, var(--bg) 25%, color-mix(in srgb, var(--bg) 70%, transparent) 55%, transparent); }
 
 /* ---------- v4: read + saved state on cards ---------- */

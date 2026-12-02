@@ -1,6 +1,5 @@
 import { T, LABELS } from './i18n.js';
 // Design v4 effects: Dynamic Island and mood sky. Plain DOM, no libraries.
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -50,12 +49,7 @@ export function island({ updated, top, timeAgo }) {
   addEventListener('scroll', () => isl.classList.contains('open') && set(false), { passive: true });
   if (top.importance >= 8) isl.classList.add('hot');
 
-  // One authored moment: once per session, a big story "peeks" open for a few seconds.
-  const key = `unhyped.peek.${top.id}`;
-  if (!reduce && top.importance >= 7 && !sessionStorage.getItem(key)) {
-    try { sessionStorage.setItem(key, '1'); } catch {}
-    setTimeout(() => { set(true); setTimeout(() => { if (!isl.matches(':hover')) set(false); }, 3200); }, 700);
-  }
+  // Starts closed: the top story opens only when tapped, so it never covers the topic bar.
   return wrap;
 }
 
