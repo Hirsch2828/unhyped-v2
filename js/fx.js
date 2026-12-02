@@ -18,7 +18,7 @@ export function island({ updated, top, timeAgo }) {
   isl.setAttribute('aria-expanded', 'false');
 
   const pill = el('span', 'island-pill');
-  pill.append(el('b', 'island-dot'), el('span', 'island-text', updated ? `${T('Live', 'חי')} · ${timeAgo(updated)}` : T('Live', 'חי')));
+  pill.append(el('b', 'island-dot'), el('span', 'island-text', updated ? T(`Updated ${timeAgo(updated)}`, `עודכן ${timeAgo(updated)}`) : T('Live', 'חי')));
   if (top) pill.append(el('span', 'island-imp', String(top.importance)));
   isl.setAttribute('aria-label', updated ? T(`Updated ${timeAgo(updated)}. Show top story`, `עודכן ${timeAgo(updated)}. הצגת הכתבה המובילה`) : T('Live', 'חי'));
 

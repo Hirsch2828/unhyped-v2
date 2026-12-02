@@ -13,14 +13,20 @@ const shortName = (s) => clean(String(s || '').replace(/,?\s+(Inc\.?|Corporation
 const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const title = (s) => s.replace(/\b[a-z]/g, c => c.toUpperCase());
 
+const OTC = new Set(['PNK', 'OQB', 'OQX', 'OEM', 'OTC', 'OBB']);
+// well-known names Yahoo search misses
+const ALIAS = { tsmc: 'TSM', 'taiwan semiconductor': 'TSM' };
+
 async function yahoo(q) {
+  q = ALIAS[q.toLowerCase().trim()] || q;
   try {
     const r = await fetch(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=6&newsCount=0&listsCount=0`,
       { headers: { 'User-Agent': 'Mozilla/5.0 (Unhyped news app)', Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
     if (!r.ok) return [];
     const j = await r.json();
     return (j.quotes || [])
-      .filter(x => x.quoteType === 'EQUITY' && TICKER.test(x.symbol || '') && !String(x.symbol).includes('.'))
+      // real US listings only: skip OTC / pink-sheet tickers (e.g. "TSMC" -> TESMEC TSMCF)
+      .filter(x => x.quoteType === 'EQUITY' && TICKER.test(x.symbol || '') && !String(x.symbol).includes('.') && !OTC.has(x.exchange))
       .map(x => ({ name: shortName(x.shortname || x.longname || x.symbol), ticker: x.symbol }))
       .filter(x => x.name);
   } catch { return []; }

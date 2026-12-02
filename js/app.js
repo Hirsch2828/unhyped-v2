@@ -45,7 +45,9 @@ function header(center) {
   const logo = el('span', 'logo', 'unhyped');
   logo.append(el('i', '', '.'));
   h.append(logo);
-  h.append(center || el('span'), langButton());
+  const right = el('div', 'top-actions');
+  right.append(langButton(), themeButton('icon-btn'));
+  h.append(center || el('span'), right);
   return h;
 }
 function bars(n) {
@@ -139,6 +141,15 @@ function pickTopics(prefs) {
           if (!topicBySlug(j.topic.slug)) { TOPICS.push(j.topic); addRow(j.topic); }
           choose(j.topic.slug);
           add.replaceChildren(el('p', 'muted small', j.created ? T(`${j.topic.name_en} added. First stories arrive within an hour.`, `${j.topic.name_en} נוסף. הסיפורים הראשונים יגיעו תוך שעה.`) : T(`${j.topic.name_en} is already here, we picked it for you.`, `${j.topic.name_en} כבר קיים, בחרנו אותו בשבילכם.`)));
+          if (prefs?.default) {
+            const open = el('button', 'btn-primary', T(`Open ${j.topic.name_en} →`, `לפתיחת ${j.topic.name_en} ←`));
+            open.addEventListener('click', () => {
+              const p = { ...prefs, topics: TOPICS.map(t => t.slug).filter(x => chosen.has(x)) };
+              store.set(PREFS, p); dispatchEvent(new Event('unhyped:sync'));
+              history.replaceState(null, '', `/?topic=${j.topic.slug}`); section(p, j.topic.slug);
+            });
+            add.append(open);
+          }
         } catch (e) { b.disabled = false; add.append(el('p', 'muted small', e.message || T('Could not add it. Try again.', 'לא הצלחנו להוסיף. נסו שוב.'))); }
       });
       opts.append(b);
@@ -377,7 +388,7 @@ async function section(prefs, slug) {
     const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
     head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
     const today = day.length;
-    eyebrow.textContent = T(`${nStories(today)} today`, `${nStories(today)} היום`);
+    eyebrow.textContent = T(`${nStories(today)} in 24h`, `${nStories(today)} ב-24 שעות`);
     const brief = pickBrief(stories);
     if (brief.length) {
       const i = prefs.topics.indexOf(slug);
@@ -469,7 +480,7 @@ function savedScreen() {
 
 // ---------- start ----------
 
-document.getElementById('theme-slot').replaceWith(themeButton());
+document.getElementById('theme-slot')?.remove();
 function toast(msg) {
   document.querySelector('.toast')?.remove();
   const t = el('div', 'toast', msg);
