@@ -4,7 +4,7 @@ import { icon, registerTickers } from './icons.js';
 import { themeButton } from './theme.js';
 import { mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
-import { saved, isSaved, isRead } from './library.js';
+import { saved, isSaved, isRead, tracked, toggleTrack, milestoneUpdate } from './library.js';
 import { priceChart } from './chart.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
@@ -574,6 +574,47 @@ async function sinceCard(prefs, box) {
 }
 
 // ---------- saved stories ----------
+// "Waiting for": milestones tracked from stories, with the result once a newer story covers it
+function waitingFor() {
+  const items = tracked();
+  if (!items.length) return null;
+  const box = el('section', 'waiting');
+  box.append(el('div', 'eyebrow', T('Waiting for', 'מחכים ל')));
+  const ul = el('ul', 'waiting-list');
+  for (const it of items) {
+    const li = el('li', 'waiting-item');
+    li.style.setProperty('--accent', `var(--${it.slug}, var(--ink))`);
+    const top = el('div', 'waiting-top');
+    const tag = el('span', 'since-tk');
+    tag.innerHTML = icon(it.slug, 16);
+    tag.append(it.ticker || it.name || it.slug);
+    const x = el('button', 'since-x', '×');
+    x.type = 'button'; x.setAttribute('aria-label', T('Stop tracking', 'הפסקת מעקב'));
+    x.addEventListener('click', () => { toggleTrack(it); li.remove(); if (!ul.children.length) box.remove(); });
+    top.append(tag, el('span', 'time', T(`tracked ${timeAgo(it.tracked_at)}`, `במעקב ${timeAgo(it.tracked_at)}`)), x);
+    const from = el('a', 'waiting-from', T(`From: ${pick(it.headline)}`, `מתוך: ${pick(it.headline)}`));
+    from.href = `story.html?id=${it.id}`;
+    const result = el('p', 'waiting-result muted small', T('Checking for news…', 'בודקים אם יש חדש…'));
+    li.append(top, el('p', 'waiting-what', it.what), from, result);
+    ul.append(li);
+    (async () => {
+      try {
+        const d = FEED.get(it.slug) || await getJSON(`/api/stories?topic=${it.slug}`);
+        if (!FEED.has(it.slug)) FEED.set(it.slug, d);
+        const up = milestoneUpdate(it, d.stories);
+        if (!up) { result.textContent = T('No result yet. It will show up here.', 'עוד אין תוצאה. היא תופיע כאן.'); return; }
+        const a = el('a', 'waiting-hit');
+        a.href = `story.html?id=${up.id}`;
+        a.append(el('b', '', T('Update', 'עדכון')), el('span', 'time', timeAgo(up.updated_at)), el('span', 'waiting-hit-title', pick(up.headline)));
+        result.replaceWith(a);
+        li.classList.add('has-update');
+      } catch { result.textContent = T('Could not check right now.', 'לא הצלחנו לבדוק כרגע.'); }
+    })();
+  }
+  box.append(ul);
+  return box;
+}
+
 function savedScreen() {
   CURRENT = null;
   nav.hidden = false;
@@ -587,6 +628,8 @@ function savedScreen() {
   const where = signedIn() ? T('synced to your account', 'מסונכרנות לחשבון') : T('kept on this device', 'שמורות במכשיר הזה');
   const sub = el('p', 'muted', list.length ? `${nStories(list.length)}, ${where}` : '');
   const parts = [chrome, h, sub, accountBox()];
+  const waiting = waitingFor();
+  if (waiting) parts.push(waiting);
   if (list.length) {
     const l = el('div', 'story-list saved-list');
     for (const s of list) { const c = storyCard(s); c.style.setProperty('--accent', `var(--${s.slug}, var(--ink))`); l.append(c); }

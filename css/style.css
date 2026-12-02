@@ -573,3 +573,25 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .since-quiet { margin: 6px 0 6px; font-size: 15px; line-height: 21px; color: var(--ink2); }
 .since-quiet b { color: var(--ink); font-weight: 650; }
 .since-more { margin: 2px 0 4px; font-size: 13px; color: var(--ink3); }
+
+/* Next milestone (story page) + Waiting for (Saved) */
+.milestone { padding: 16px 18px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); margin-bottom: 14px; }
+.milestone-head { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.milestone-head .eyebrow { flex: 1; color: var(--ink2); }
+.milestone p { margin: 8px 0 0; font-size: 16px; line-height: 23px; font-weight: 500; }
+.track-btn { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.track-btn.on { background: var(--accent); border-color: transparent; color: var(--on-accent, #fff); }
+.track-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.waiting { margin: 16px 0 8px; padding: 14px 16px 6px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
+.waiting-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.waiting-item { padding: 10px 0 12px; }
+.waiting-item + .waiting-item { border-top: 1px solid var(--line); }
+.waiting-top { display: flex; align-items: center; gap: 10px; }
+.waiting-top .since-x { margin-inline-start: auto; }
+.waiting-what { margin: 4px 0 6px; font-size: 16px; line-height: 22px; font-weight: 600; }
+.waiting-from { display: block; font-size: 13px; color: var(--ink3); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting-result { margin: 8px 0 0; }
+.waiting-hit { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: baseline; margin-top: 10px; padding: 10px 12px; border-radius: var(--r-md); text-decoration: none; color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.waiting-hit b { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.waiting-hit-title { grid-column: 1 / -1; font-size: 15px; line-height: 20px; font-weight: 600; }
