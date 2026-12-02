@@ -151,8 +151,8 @@ h1 { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -1.1p
 .patch-official { color: var(--official); background: color-mix(in srgb, var(--official) 13%, transparent); }
 .patch-report { color: var(--report); background: color-mix(in srgb, var(--report) 16%, transparent); }
 .patch-rumor { color: var(--rumor); background: color-mix(in srgb, var(--rumor) 13%, transparent); }
-.imp { margin-left: auto; display: flex; gap: 3px; }
-.imp i { width: 10px; height: 5px; border-radius: 2px; background: var(--chip); }
+.imp { margin-left: auto; display: flex; gap: 2px; }
+.imp i { width: 3px; height: 11px; border-radius: 2px; background: var(--chip); }
 .imp i.f { background: var(--ink); }
 .card-title { font-size: 18px; line-height: 24px; letter-spacing: -0.4px; font-weight: 700; margin: 10px 0 6px; }
 .card-text { margin: 0; color: var(--ink2); font-size: 14px; line-height: 21px; }
