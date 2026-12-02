@@ -168,7 +168,7 @@ ACCURACY RULES (most important):
 4. Numbers: give the unit, what is counted (for example registrations, not deliveries), the comparison base (vs last year, vs last month) and the date. When sources disagree, attribute each number ("Fortune estimated X; WSJ reported Y").
 5. Stock moves: give the ticker and exchange (for example "NVDA on Nasdaq"), the size and the date if the articles give them. Never say the news caused a move unless an article says so; if the whole market moved too, say so.
 6. No hype or filler words: critical, cements, significant, massive, game-changer, signals, poised, notably. No generic advice. Never say buy, sell or hold.
-7. If a section has nothing real to say from the articles, return an empty string "" for it (in both languages). Empty is better than filler. Never write "Not enough information".
+7. ${topic.kind === 'public_company' ? 'For a company, EVERY section must be filled, so a reader of any ticker gets the full picture. When the articles are thin, fill background, impact_company, bull_case, bear_case, what_to_watch, unknowns and key_terms from well-established, stable knowledge about the company (what it does, its main business lines and customers, how it makes money, its usual events such as quarterly earnings and annual meetings). Never invent news: no new numbers, prices, quotes, dates or analyst names that are not in the articles. analysts stays "" when no named analyst is in the articles; timeline and key_numbers stay [] when the articles have none.' : 'If a section has nothing real to say from the articles, return an empty string "" for it (in both languages). Empty is better than filler.'} Never write "Not enough information".
 
 LABEL: "official" ONLY when one of the provided articles is published by the company/club/body itself (its newsroom, investor relations, press-release wire) or is an official filing or regulator notice. Media coverage of an announcement, however many outlets, is "report". "rumor" = a single non-official source, or unconfirmed claims. label_reason: one short sentence saying who supports the main claim ("Tesla's proxy filing sets the date." / "Reuters reported the talks; the companies have not confirmed.").
 
@@ -237,9 +237,11 @@ const titleKey = (t) => String(t || '').toLowerCase().replace(/&#?[a-z0-9]+;/g, 
 
 // ---------- checks (same as n8n "Validate & build row") ----------
 const REQUIRED = ['bottom_line', 'what_happened', 'why_it_matters', 'label_reason', 'importance_reason'];
+// for a company these must be filled too (from the articles, or stable company knowledge)
+const COMPANY = ['background', 'impact_company', 'impact_stock', 'for_you', 'bull_case', 'bear_case', 'what_to_watch', 'unknowns'];
 const OPTIONAL = ['what_changed', 'background', 'for_you', 'impact_company', 'impact_stock', 'bull_case', 'bear_case', 'analysts', 'what_to_watch', 'unknowns'];
 const FILLER = /^(not enough information|not relevant|n\/a|none|אין מספיק מידע|לא רלוונטי)\.?$/i;
-function validate(j, g) {
+function validate(j, g, topic) {
   if (j.error || !j.candidates) return { why: 'Gemini error: ' + JSON.stringify(j.error || j).slice(0, 200) };
   const text = answerText(j);
   let s;
@@ -249,6 +251,7 @@ function validate(j, g) {
     const sec = s.sections && s.sections[lang];
     if (!sec) return { why: 'missing sections.' + lang };
     for (const k of REQUIRED) if (typeof sec[k] !== 'string' || !sec[k].trim()) return { why: `missing ${lang}.${k}` };
+    if (topic && topic.kind === 'public_company' && lang === 'en') { const miss = COMPANY.filter(k => typeof sec[k] !== 'string' || !sec[k].trim() || FILLER.test(sec[k].trim())); if (miss.length) log(`  note: company story left empty: ${miss.join(', ')}`); } // saved anyway: news beats a perfect layout
     for (const k of OPTIONAL) sec[k] = typeof sec[k] === 'string' && !FILLER.test(sec[k].trim()) ? sec[k].trim() : '';
     const list = (v, a, b, max) => (Array.isArray(v) ? v : []).filter(n => n && n[a] && n[b]).slice(0, max).map(n => ({ [a]: String(n[a]), [b]: String(n[b]) }));
     sec.key_numbers = list(sec.key_numbers, 'value', 'what', 6);
@@ -317,7 +320,7 @@ async function runTopic(topic, stats) {
       generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 16000, thinkingConfig: { thinkingLevel: 'low' } },
     });
     stats.ai_calls++;
-    const v = validate(wj, g);
+    const v = validate(wj, g, topic);
     if (v.why) { log(`  SKIPPED story: ${v.why}`); stats.skipped++; continue; }
     if (DRY) { stats.previews++; log('  PREVIEW (not saved): ' + JSON.stringify({ label: v.s.label, headline: v.s.headline.en, en: v.s.sections.en }, null, 1)); continue; }
 
