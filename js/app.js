@@ -441,6 +441,7 @@ async function section(prefs, slug) {
   const block = el('div', 'topic-block');
   block.append(eyebrow, titleRow, rangeSlot);
   app.replaceChildren(chrome, block, body);
+  if (!SINCE_SEEN) { const since = el('section', 'since'); app.insertBefore(since, block); sinceCard(prefs, since); }
   window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
@@ -514,6 +515,62 @@ async function section(prefs, slug) {
     retry.addEventListener('click', () => section(prefs, slug));
     body.replaceChildren(el('p', 'muted', T('Could not load stories.', 'לא הצלחנו לטעון את הכתבות.')), retry);
   }
+}
+
+// ---------- "Since you last checked": the 3 things worth knowing across the whole watchlist ----------
+let SINCE_SEEN = false; // dismissed for this visit
+let SINCE_BASE = null;  // last check before this visit, fixed for the whole visit
+const clock = (d) => d.toLocaleTimeString(HE ? 'he-IL' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+function whenText(iso) {
+  const d = new Date(iso), days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
+  if (days <= 0) return T(`today ${clock(d)}`, `היום ב-${clock(d)}`);
+  if (days === 1) return T(`yesterday ${clock(d)}`, `אתמול ב-${clock(d)}`);
+  return d.toLocaleDateString(HE ? 'he-IL' : 'en-US', { day: 'numeric', month: 'short' });
+}
+async function sinceCard(prefs, box) {
+  if (SINCE_BASE === null) SINCE_BASE = baselineFor('__all');
+  const from = SINCE_BASE || new Date(Date.now() - 864e5).toISOString();
+  const feeds = await Promise.allSettled(prefs.topics.map(async s => {
+    const d = FEED.get(s) || await getJSON(`/api/stories?topic=${s}`);
+    if (!FEED.has(s)) FEED.set(s, d);
+    return d.stories.map(st => ({ ...st, slug: s }));
+  }));
+  if (!document.body.contains(box)) return;
+  const fresh = feeds.flatMap(f => f.status === 'fulfilled' ? f.value : []).filter(st => st.updated_at > from);
+  const top = fresh.filter(st => st.importance >= 6).sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1)).slice(0, 3);
+  const head = el('div', 'since-head');
+  head.append(el('span', 'eyebrow', SINCE_BASE ? T(`Since you last checked · ${whenText(SINCE_BASE)}`, `מאז שבדקת · ${whenText(SINCE_BASE)}`) : T('Last 24 hours', '24 השעות האחרונות')));
+  const x = el('button', 'since-x', '×');
+  x.type = 'button'; x.setAttribute('aria-label', T('Hide', 'הסתרה'));
+  x.addEventListener('click', () => { SINCE_SEEN = true; box.remove(); });
+  head.append(x);
+  box.append(head);
+  if (!top.length) {
+    const quiet = el('p', 'since-quiet');
+    quiet.append(el('b', '', T('Nothing material happened.', 'לא קרה שום דבר מהותי.')), ' ',
+      fresh.length ? T(`${nStories(fresh.length)} small updates, none rated 6+.`, `${nStories(fresh.length)} קטנות, אף אחת לא בדירוג 6+.`) : T('No new stories on your tickers.', 'אין כתבות חדשות על המניות שלך.'));
+    box.append(quiet);
+    return;
+  }
+  const list = el('ol', 'since-list');
+  for (const st of top) {
+    const tt = topicBySlug(st.slug);
+    const a = el('a', 'since-row');
+    a.href = `story.html?id=${st.id}`;
+    a.style.setProperty('--accent', `var(--${st.slug}, var(--ink))`);
+    const tag = el('span', 'since-tk');
+    tag.innerHTML = icon(st.slug, 16);
+    tag.append(tt?.ticker || topicName(tt));
+    const txt = el('span', 'since-text');
+    const meta = el('span', 'since-meta');
+    meta.append(tag, el('span', 'time', timeAgo(st.updated_at)), bars(st.importance || 0));
+    txt.append(meta, el('span', 'since-title', pick(st.headline)));
+    a.append(txt);
+    list.append(el('li')); list.lastChild.append(a);
+  }
+  box.append(list);
+  const more = fresh.length - top.length;
+  if (more > 0) box.append(el('p', 'since-more', T(`+ ${more} more on your watchlist`, `+ עוד ${nStories(more)} ברשימת המעקב`)));
 }
 
 // ---------- saved stories ----------

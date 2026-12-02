@@ -554,3 +554,22 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .radio-text .small { line-height: 1.35; }
 .pick.busy { opacity: 0.55; pointer-events: none; }
 .radio input { flex: none; }
+
+/* "Since you last checked" across the whole watchlist */
+.since { margin: 16px 0 0; padding: 14px 16px 10px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
+.since-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.since-x { width: 44px; height: 44px; margin: -12px -12px -12px 0; border: 0; background: none; color: var(--ink3); font-size: 20px; line-height: 1; cursor: pointer; border-radius: 50%; }
+.since-x:focus-visible { outline: 2px solid var(--ink); }
+.since-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.since-list li + li { border-top: 1px solid var(--line); }
+.since-row { display: block; padding: 10px 0; text-decoration: none; color: var(--ink); }
+.since-row:active { opacity: 0.6; }
+.since-text { display: grid; gap: 5px; }
+.since-meta { display: flex; align-items: center; gap: 10px; }
+.since-tk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; color: var(--accent); }
+.since-tk .icon { flex: none; }
+.since-meta .imp { margin-inline-start: auto; }
+.since-title { font-size: 16px; line-height: 21px; font-weight: 650; letter-spacing: -0.2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.since-quiet { margin: 6px 0 6px; font-size: 15px; line-height: 21px; color: var(--ink2); }
+.since-quiet b { color: var(--ink); font-weight: 650; }
+.since-more { margin: 2px 0 4px; font-size: 13px; color: var(--ink3); }
