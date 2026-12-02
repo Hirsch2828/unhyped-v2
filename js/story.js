@@ -1,7 +1,6 @@
 // story.html?id=<uuid>  -> one story (Bottom line, key numbers, importance, sections that have content, sources)
 // story.html?topic=tesla -> temporary list of a topic's stories (the real section screen comes in Milestone 3)
 import { themeButton } from './theme.js';
-import { storyPart } from './anatomy.js';
 import { isSaved, toggleSave, markRead, tick, isTracked, toggleTrack } from './library.js';
 import { pull, signedIn } from './account.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, langButton } from './i18n.js';
@@ -107,15 +106,6 @@ async function showStory(id) {
   imp.append(impHead);
   if (has(en.importance_reason)) imp.append(el('p', '', en.importance_reason));
   extras.push(imp);
-
-  // Which part of the company this is about -> link to the anatomy page
-  const part = t.ticker && storyPart(t.ticker, `${story.headline.en} ${story.sections.en.bottom_line || ''}`);
-  if (part) {
-    const a = el('a', 'part-link');
-    a.href = `/?about=${t.slug}#${part.id}`;
-    a.append(el('span', 'eyebrow', T(`Part of ${topicName(t)}`, `חלק מ${topicName(t)}`)), el('b', '', part.name), el('span', 'part-arrow', T('→', '←')));
-    extras.push(a);
-  }
 
   // Next milestone: the first point of "What to watch next", with a button to track it
   if (has(en.what_to_watch)) {

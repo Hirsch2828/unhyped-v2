@@ -595,30 +595,3 @@ html[dir="rtl"] .sheet-input { text-align: right; }
   background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .waiting-hit b { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
 .waiting-hit-title { grid-column: 1 / -1; font-size: 15px; line-height: 20px; font-weight: 600; }
-
-/* Company anatomy */
-.about-link { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 4px 0 0; padding: 0 4px; color: var(--ink2); font-size: 14px; font-weight: 600; text-decoration: none; }
-.about-link svg { color: var(--accent); flex: none; }
-.anat-head { padding: 18px 4px 4px; }
-.anat-head .topic-name { margin: 6px 0 8px; }
-.anat-one { margin: 0 0 16px; font-size: 17px; line-height: 25px; color: var(--ink2); }
-.anat-card { margin: 0 0 14px; padding: 16px 18px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
-.anat-part { padding: 12px 0; scroll-margin-top: 90px; border-radius: var(--r-md); transition: background 0.3s var(--ease); }
-.anat-part + .anat-part { border-top: 1px solid var(--line); }
-.anat-part.anat-hit { background: color-mix(in srgb, var(--accent) 9%, transparent); margin: 0 -10px; padding: 12px 10px; }
-.anat-part-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.anat-part-top b { font-size: 16px; font-weight: 650; }
-.anat-share { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
-.anat-bar { height: 6px; margin: 8px 0 8px; border-radius: 3px; background: var(--chip); overflow: hidden; }
-.anat-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.anat-part p { margin: 0; font-size: 15px; line-height: 22px; color: var(--ink2); }
-.anat-list { list-style: none; margin: 6px 0 0; padding: 0; counter-reset: n; }
-.anat-list li { display: grid; gap: 3px; padding: 10px 0; }
-.anat-list li + li { border-top: 1px solid var(--line); }
-.anat-list b { font-size: 15px; font-weight: 650; }
-.anat-list span { font-size: 14.5px; line-height: 21px; color: var(--ink2); }
-.anat-note { margin: 10px 4px 0; font-size: 12.5px; line-height: 18px; color: var(--ink3); }
-.part-link { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-bottom: 14px; padding: 0 18px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: var(--ink); }
-.part-link b { flex: 1; font-size: 15px; font-weight: 650; }
-.part-arrow { color: var(--accent); font-weight: 700; }
-a.back { color: inherit; text-decoration: none; }

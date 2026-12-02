@@ -6,7 +6,6 @@ import { mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
 import { saved, isSaved, isRead, tracked, toggleTrack, milestoneUpdate } from './library.js';
 import { priceChart } from './chart.js';
-import { anatomyFor } from './anatomy.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
 import { signedIn, pull, accountBox, pendingToast, openSheet, accountEmail } from './account.js';
@@ -441,13 +440,6 @@ async function section(prefs, slug) {
   chrome.append(head, tabs);
   const block = el('div', 'topic-block');
   block.append(eyebrow, titleRow, rangeSlot);
-  if (t.ticker && anatomyFor(t.ticker)) {
-    const about = el('a', 'about-link');
-    about.href = `/?about=${slug}`;
-    about.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
-    about.append(el('span', '', T(`How ${topicName(t)} makes money`, `איך ${topicName(t)} מרוויחה כסף`)));
-    block.append(about);
-  }
   app.replaceChildren(chrome, block, body);
   if (!SINCE_SEEN) { const since = el('section', 'since'); app.insertBefore(since, block); sinceCard(prefs, since); }
   window.scrollTo(0, 0);
@@ -581,54 +573,6 @@ async function sinceCard(prefs, box) {
   if (more > 0) box.append(el('p', 'since-more', T(`+ ${more} more on your watchlist`, `+ עוד ${nStories(more)} ברשימת המעקב`)));
 }
 
-// ---------- company anatomy: how it makes money, what to watch, what's coming ----------
-function anatomyScreen(slug) {
-  const t = topicBySlug(slug), a = anatomyFor(t.ticker);
-  if (!a) return location.replace(`/?topic=${slug}`);
-  CURRENT = null;
-  nav.hidden = false;
-  nav.querySelectorAll('a').forEach(x => x.classList.toggle('active', x.dataset.tab === 'home'));
-  document.body.style.setProperty('--accent', `var(--${slug}, var(--ink))`);
-  const top = el('header', 'top');
-  const back = el('a', 'back', T('←', '→'));
-  back.href = `/?topic=${slug}`;
-  back.setAttribute('aria-label', T('Back', 'חזרה'));
-  const logo = el('span', 'logo', 'unhyped'); logo.append(el('i', '', '.'));
-  top.append(back, logo, el('span', 'top-spacer'));
-
-  const head = el('div', 'anat-head');
-  const h = el('h1', 'topic-name');
-  h.innerHTML = `<span class="topic-icon">${icon(slug, 28)}</span>`;
-  h.append(topicName(t));
-  head.append(el('div', 'eyebrow', T(`${t.ticker} · Anatomy`, `${t.ticker} · אנטומיה`)), h, el('p', 'anat-one', a.one));
-
-  const money = el('section', 'anat-card');
-  money.append(el('div', 'eyebrow', T('How it makes money', 'איך היא מרוויחה כסף')));
-  for (const p of a.parts) {
-    const row = el('div', 'anat-part');
-    row.id = p.id;
-    const line = el('div', 'anat-part-top');
-    line.append(el('b', '', p.name), el('span', 'anat-share', p.share ? `${p.share}%` : T('~0%', '~0%')));
-    const bar = el('div', 'anat-bar'); const fill = el('i'); fill.style.width = `${Math.max(p.share, 1)}%`; bar.append(fill);
-    row.append(line, bar, el('p', '', p.what));
-    money.append(row);
-  }
-  money.append(el('p', 'anat-note', a.asOf));
-
-  const list = (title, items, cls) => {
-    const sec = el('section', `anat-card ${cls}`);
-    sec.append(el('div', 'eyebrow', title));
-    const ol = el('ol', 'anat-list');
-    for (const [k, v] of items) { const li = el('li'); li.append(el('b', '', k), el('span', '', v)); ol.append(li); }
-    sec.append(ol);
-    return sec;
-  };
-  const foot = el('p', 'anat-note', T('Written and checked by hand, updated a few times a year. Not investment advice.', 'נכתב ונבדק ידנית, מתעדכן כמה פעמים בשנה. לא ייעוץ השקעות.'));
-  app.replaceChildren(top, head, money, list(T('Numbers to watch', 'מספרים לעקוב אחריהם'), a.metrics, 'anat-metrics'), list(T('What’s coming', 'מה בדרך'), a.events, 'anat-events'), foot);
-  const target = location.hash && document.getElementById(location.hash.slice(1));
-  if (target) { target.classList.add('anat-hit'); target.scrollIntoView({ block: 'center' }); } else window.scrollTo(0, 0);
-}
-
 // ---------- saved stories ----------
 // "Waiting for": milestones tracked from stories, with the result once a newer story covers it
 function waitingFor() {
@@ -746,7 +690,6 @@ async function start() {
   let prefs = store.get(PREFS);
   if (prefs) prefs.topics = (prefs.topics || []).filter(s => topicBySlug(s));
   if (params.has('saved')) return savedScreen();
-  if (params.get('about') && topicBySlug(params.get('about'))) return anatomyScreen(params.get('about'));
   if (!prefs || !prefs.topics.length || params.has('setup')) return pickTopics(prefs);
 
   const want = params.get('topic');
