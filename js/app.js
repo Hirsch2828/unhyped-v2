@@ -1,8 +1,8 @@
 // Milestone 3: first visit (pick topics -> default + notifications) and the section screen.
 // Preferences live in this browser (localStorage); signed-in users also get them synced (js/account.js).
-import { icon } from './icons.js';
+import { icon, registerTickers } from './icons.js';
 import { themeButton } from './theme.js';
-import { island, mood } from './fx.js';
+import { mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
 import { saved, isSaved, isRead } from './library.js';
 import { priceChart } from './chart.js';
@@ -16,6 +16,7 @@ nav.querySelector('nav')?.setAttribute('aria-label', T('Main', 'ניווט רא�
 const PREFS = 'unhyped.prefs';      // { topics: [slug], default: slug, notify: 'off'|'important'|'all' }
 const VISITS = 'unhyped.visits';    // { slug: iso time of last visit }
 const MAX = 10;
+const MAG7 = [['TSLA', 'Tesla'], ['NVDA', 'Nvidia'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['GOOGL', 'Alphabet'], ['AMZN', 'Amazon'], ['META', 'Meta']];
 
 // ---------- small helpers ----------
 const store = {
@@ -87,7 +88,8 @@ function pickTopics(prefs) {
       li.classList.toggle('locked', !on && chosen.size >= MAX);
     }
   }
-  function addRow(t) {
+  function addRow(t, onTap) {
+    registerTickers([t]);
     const li = el('li', 'pick');
     li.dataset.slug = t.slug;
     li.tabIndex = 0;
@@ -96,7 +98,7 @@ function pickTopics(prefs) {
     li.innerHTML = `<span class="pick-icon">${icon(t.slug)}</span><span class="pick-name"></span><span class="box" aria-hidden="true"></span>`;
     li.querySelector('.pick-name').textContent = topicName(t);
     if (t.ticker) li.querySelector('.pick-name').append(el('span', 'pick-ticker', t.ticker));
-    const toggle = () => {
+    const toggle = onTap ? () => onTap(li) : () => {
       if (chosen.has(t.slug)) chosen.delete(t.slug);
       else if (chosen.size < MAX) chosen.add(t.slug);
       refresh();
@@ -106,17 +108,26 @@ function pickTopics(prefs) {
     list.append(li);
     return li;
   }
-  for (const t of TOPICS) if (t.ticker || chosen.has(t.slug)) addRow(t);
-
-  // quick picks: popular tickers that aren't in the app yet -> one tap searches them
-  const quick = el('div', 'quick-picks');
-  for (const q of ['AAPL', 'MSFT', 'AMZN', 'META', 'GOOGL', 'QQQ', 'SPY', 'MSTR', 'IBIT', 'PLTR']) {
-    if (TOPICS.some(t => t.ticker === q)) continue;
-    const c = el('button', 'quick-pick', q);
-    c.type = 'button';
-    c.addEventListener('click', () => { input.value = q; suggest(q); });
-    quick.append(c);
+  // The Magnificent 7 (Tesla, Nvidia, Apple first) plus anything already chosen. Everything else comes from search.
+  // A Mag 7 name that isn't in the app yet is added the first time someone taps it.
+  for (const [tk, name] of MAG7) {
+    const t = TOPICS.find(x => x.ticker === tk);
+    if (t) { addRow(t); continue; }
+    addRow({ slug: `new-${tk}`, ticker: tk, name_en: name, name_he: name }, async (li) => {
+      if (li.classList.contains('busy') || chosen.size >= MAX) return;
+      li.classList.add('busy');
+      try {
+        const res = await fetch('/api/topic-suggest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, ticker: tk }) });
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error);
+        if (!topicBySlug(j.topic.slug)) TOPICS.push(j.topic);
+        const real = addRow(j.topic);
+        li.replaceWith(real);
+        chosen.add(j.topic.slug); refresh();
+      } catch (err) { li.classList.remove('busy'); add.replaceChildren(el('p', 'muted small', err.message || T('Could not add it. Try again.', 'לא הצלחנו להוסיף. נסו שוב.'))); }
+    });
   }
+  for (const t of TOPICS) if (chosen.has(t.slug) && !MAG7.some(([tk]) => tk === t.ticker)) addRow(t);
 
   // "+ Add topic": nothing matches what they typed -> offer to add it
   const add = el('div', 'add-topic');
@@ -184,7 +195,7 @@ function pickTopics(prefs) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = add.querySelector('.add-btn'); if (b) b.click(); } });
   go.addEventListener('click', () => setupFeed({ ...prefs, topics: TOPICS.map(t => t.slug).filter(s => chosen.has(s)) }));
 
-  app.replaceChildren(header(), title, sub, search, add, quick, list, count, go);
+  app.replaceChildren(header(), title, sub, search, add, list, count, go);
   refresh();
 }
 
@@ -212,7 +223,8 @@ function setupFeed(prefs) {
       r.addEventListener('change', () => onPick(value));
       row.append(r);
       if (slug) { const i = el('span', 'pick-icon'); i.innerHTML = icon(slug, 20); row.append(i); }
-      row.append(el('span', '', label));
+      if (Array.isArray(label)) { const tx = el('span', 'radio-text'); tx.append(el('b', '', label[0]), el('span', 'muted small', label[1])); row.append(tx); }
+      else row.append(el('span', '', label));
       fs.append(row);
     }
     return fs;
@@ -221,7 +233,7 @@ function setupFeed(prefs) {
     prefs.topics.map(s => { const tt = topicBySlug(s); return [s, tt?.ticker ? `${tt.ticker} · ${topicName(tt)}` : topicName(tt), s]; }), def, v => { def = v; });
   // alerts are for account holders: signed in -> show where they go; guest -> offer a free account
   const alertBox = el('div', 'alert-box');
-  const note = el('p', 'muted small', T('One short email, only when it matters. Unsubscribe anytime.', 'מייל קצר, רק כשזה חשוב. אפשר להסיר בכל רגע.'));
+  const note = el('p', 'muted small', T('Short and calm. Turn it off anytime.', 'קצר ורגוע. אפשר לכבות בכל רגע.'));
   const save = () => { const p = { topics: prefs.topics, default: def, notify }; store.set(PREFS, p); dispatchEvent(new Event('unhyped:sync')); return p; };
   if (signedIn()) {
     alertBox.append(el('p', 'small', T(`Alerts go to ${accountEmail() || 'your account email'}.`, `ההתראות יגיעו אל ${accountEmail() || 'המייל של החשבון'}.`)));
@@ -232,8 +244,11 @@ function setupFeed(prefs) {
     alertBox.append(el('p', 'small', T('Email alerts need a free account, so they reach only you.', 'התראות במייל דורשות חשבון חינמי, כדי שיגיעו רק אליכם.')), b);
   }
   const showEmail = () => { alertBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
-  const g2 = group('notify', T('Email alerts', 'התראות במייל'),
-    [['off', T('Off', 'כבוי')], ['important', T('Only big news (8+)', 'רק חדשות גדולות (8+)')], ['all', T('Every new story', 'כל כתבה חדשה')]], notify, v => { notify = v; showEmail(); });
+  const g2 = group('notify', T('Email alerts', 'התראות במייל'), [
+    ['off', T('Off', 'כבוי')],
+    ['all', [T('Morning brief', 'תדריך בוקר'), T('Every morning before the open: what happened to your tickers, in 60 seconds.', 'כל בוקר לפני הפתיחה: מה קרה למניות שלך, ב-60 שניות.')]],
+    ['important', [T('Only what moves the stock', 'רק מה שמזיז את המניה'), T('Right away, only for stories rated 7 or higher.', 'מיד, רק על כתבות בדירוג 7 ומעלה.')]],
+  ], notify, v => { notify = v; showEmail(); });
   showEmail();
 
   const go = el('button', 'btn-primary', T('Open Unhyped →', 'לפתיחת Unhyped ←'));
@@ -282,7 +297,7 @@ async function stockParts(t, quoteSlot, rangeSlot) {
   const [qr, cr] = await Promise.allSettled([getJSON(`/api/quote?symbol=${t.ticker}`), getJSON(`/api/chart?symbol=${t.ticker}`)]);
   if (!document.body.contains(quoteSlot)) return null;
   const q = qr.status === 'fulfilled' ? qr.value : null;
-  const c = cr.status === 'fulfilled' ? cr.value : null;
+  let c = cr.status === 'fulfilled' ? cr.value : null;
   let priceEl = null, changeEl = null;
   if (q || c) {
     const price = q ? q.price : c.last;
@@ -299,12 +314,49 @@ async function stockParts(t, quoteSlot, rangeSlot) {
   if (c && c.points && c.points.length > 1) {
     const opts = { priceEl, changeEl, onStory: id => { location.href = `story.html?id=${id}`; } };
     let ch = priceChart(c, opts);
-    rangeSlot.replaceWith(ch.el);
-    // Live: while the market is open, refresh the line and price every minute.
+    let range = '1d';
+    const day = changeEl && { cls: changeEl.className, text: changeEl.textContent };
+    // 1D 5D 1M 6M 1Y 5Y: the change next to the price follows the chosen range
+    const pills = el('div', 'ranges');
+    pills.setAttribute('role', 'group');
+    pills.setAttribute('aria-label', T('Chart range', 'טווח הגרף'));
+    for (const [r, en, he] of [['1d', '1D', 'יום'], ['5d', '5D', 'שבוע'], ['1mo', '1M', 'חודש'], ['6mo', '6M', '6 ח׳'], ['1y', '1Y', 'שנה'], ['5y', '5Y', '5 ש׳']]) {
+      const b = el('button', 'range-pill', T(en, he));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(r === range));
+      b.addEventListener('click', async () => {
+        if (r === range) return;
+        range = r;
+        for (const x of pills.children) x.setAttribute('aria-pressed', String(x === b));
+        ch.el.classList.add('loading');
+        try {
+          const n = r === '1d' ? c : await getJSON(`/api/chart?symbol=${t.ticker}&range=${r}`);
+          if (range !== r) return;
+          if (changeEl) {
+            if (r === '1d') { changeEl.className = day.cls; changeEl.textContent = day.text; }
+            else {
+              const d = n.last - n.prev_close, pc = (d / n.prev_close) * 100, sg = d >= 0 ? '+' : '\u2212';
+              changeEl.className = `change ${d >= 0 ? 'up' : 'down'}`;
+              changeEl.textContent = `${sg}${Math.abs(d).toFixed(2)} \u00b7 ${sg}${Math.abs(pc).toFixed(2)}%`;
+            }
+          }
+          const next = priceChart(n, opts);
+          next.mark(ch.stories);
+          ch.el.replaceWith(next.el);
+          ch = next;
+        } catch (err) { ch.el.classList.remove('loading'); console.warn('chart range', err.message); }
+      });
+      pills.append(b);
+    }
+    const box = el('div', 'chart-box');
+    box.append(ch.el, pills);
+    rangeSlot.replaceWith(box);
+    // Live: while the market is open, refresh the line and price every minute (1D only).
     if (c.state === 'open') {
       const handle = { mark: (l) => ch.mark(l) };
       const timer = setInterval(async () => {
-        if (!document.body.contains(ch.el)) return clearInterval(timer);
+        if (!document.body.contains(ch.el) && !document.body.contains(box)) return clearInterval(timer);
+        if (range !== '1d') return;
         if (document.hidden || ch.el.classList.contains('scrubbing')) return;
         try {
           const n = await getJSON(`/api/chart?symbol=${t.ticker}`);
@@ -312,6 +364,7 @@ async function stockParts(t, quoteSlot, rangeSlot) {
           priceEl.textContent = `$${n.last.toFixed(2)}`;
           changeEl.className = `change ${d >= 0 ? 'up' : 'down'}`;
           changeEl.textContent = `${sg}${Math.abs(d).toFixed(2)} \u00b7 ${sg}${Math.abs(pc).toFixed(2)}%`;
+          day.cls = changeEl.className; day.text = changeEl.textContent; c = n;
           const next = priceChart(n, opts);
           next.el.classList.add('no-anim');
           next.mark(ch.stories);
@@ -321,7 +374,7 @@ async function stockParts(t, quoteSlot, rangeSlot) {
       }, 60000);
       return handle;
     }
-    return ch;
+    return { mark: (l) => ch.mark(l) };
   }
   if (q && q.high > q.low) {
     const pos = Math.min(100, Math.max(0, ((q.price - q.low) / (q.high - q.low)) * 100));
@@ -382,7 +435,7 @@ async function section(prefs, slug) {
   const skel = el('div', 'story-list');
   skel.append(el('div', 'skel lead'), el('div', 'skel'), el('div', 'skel'));
   body.append(skel);
-  const head = header(island({ timeAgo }));
+  const head = header(el('span', 'updated'));
   const chrome = el('div', 'chrome');
   chrome.append(head, tabs);
   const block = el('div', 'topic-block');
@@ -399,8 +452,7 @@ async function section(prefs, slug) {
     if (!marked) { marked = true; chartP.then(ch => ch && ch.mark(stories)); }
     block.querySelector('.catchup')?.remove();
     const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
-    const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
-    head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
+    head.querySelector('.updated').textContent = info && info.last_run_at ? T(`Updated ${timeAgo(info.last_run_at)}`, `עודכן ${timeAgo(info.last_run_at)}`) : '';
     const today = day.length;
     eyebrow.textContent = T(`${nStories(today)} in 24h`, `${nStories(today)} ב-24 שעות`);
     const brief = pickBrief(stories);
@@ -526,6 +578,7 @@ app.addEventListener('touchend', e => {
 async function start() {
   try {
     ({ topics: TOPICS } = await getJSON('/api/stories?topics=1'));
+    registerTickers(TOPICS);
   } catch (err) {
     console.error(err);
     app.replaceChildren(header(), el('p', 'muted', T('Could not load topics. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));

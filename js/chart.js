@@ -11,6 +11,8 @@ function svg(tag, attrs = {}) {
 }
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 const fmtDay = (ms) => new Date(ms).toLocaleDateString(HE ? 'he-IL' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+const fmtDate = (ms, long) => new Date(ms).toLocaleDateString(HE ? 'he-IL' : 'en-US', long ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+const RANGE_NAME = { '5d': T('Past 5 days', '5 ימים אחרונים'), '1mo': T('Past month', 'חודש אחרון'), '6mo': T('Past 6 months', 'חצי שנה אחרונה'), '1y': T('Past year', 'שנה אחרונה'), '5y': T('Past 5 years', '5 שנים אחרונות') };
 
 export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
   const wrap = document.createElement('div');
@@ -23,17 +25,21 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
 
   const status = document.createElement('div');
   status.className = 'chart-status';
-  const live = data.state === 'open';
+  const range = data.range || '1d', intraday = range === '1d';
+  const live = intraday && data.state === 'open';
+  // label for a point on the line: time for 1D, day + time for 5D, date for longer ranges
+  const fmtPoint = (ms) => intraday ? fmtTime(ms) : range === '5d' ? `${fmtDay(ms)} ${fmtTime(ms)}` : fmtDate(ms, range === '1y' || range === '5y');
   status.innerHTML = live ? '<b class="chart-live"></b>' : '';
-  status.append(live ? T('Market open · live', 'המסחר פתוח · חי') : data.state === 'pre' ? T(`Pre-market · last session ${fmtDay(data.start)}`, `לפני פתיחה · סשן אחרון ${fmtDay(data.start)}`) : T(`Market closed · ${fmtDay(data.start)} session`, `המסחר סגור · סשן ${fmtDay(data.start)}`));
+  if (!intraday) status.append(`${RANGE_NAME[range]} · \u2066${up ? '+' : '−'}${Math.abs((last / base - 1) * 100).toFixed(2)}%\u2069`);
+  else status.append(live ? T('Market open · live', 'המסחר פתוח · חי') : data.state === 'pre' ? T(`Pre-market · last session ${fmtDay(data.start)}`, `לפני פתיחה · סשן אחרון ${fmtDay(data.start)}`) : T(`Market closed · ${fmtDay(data.start)} session`, `המסחר סגור · סשן ${fmtDay(data.start)}`));
   const host = svg('svg', { class: 'chart-svg', height: H, role: 'img', 'aria-label': `${data.symbol} today: ${up ? 'up' : 'down'} from ${base.toFixed(2)} to ${last.toFixed(2)}` });
   const tip = document.createElement('div');
   tip.className = 'chart-tip';
   const axis = document.createElement('div');
   axis.className = 'chart-axis';
-  axis.append(Object.assign(document.createElement('span'), { textContent: fmtTime(data.start) }),
-    Object.assign(document.createElement('span'), { textContent: T(`Prev close ${base.toFixed(2)}`, `סגירה קודמת ${base.toFixed(2)}`) }),
-    Object.assign(document.createElement('span'), { textContent: fmtTime(data.end) }));
+  axis.append(Object.assign(document.createElement('span'), { textContent: intraday ? fmtTime(data.start) : fmtDate(data.start, range === '1y' || range === '5y') }),
+    Object.assign(document.createElement('span'), { textContent: intraday ? T(`Prev close ${base.toFixed(2)}`, `סגירה קודמת ${base.toFixed(2)}`) : '' }),
+    Object.assign(document.createElement('span'), { textContent: intraday ? fmtTime(data.end) : fmtDate(data.end, range === '1y' || range === '5y') }));
   wrap.append(status, host, tip, axis);
 
   let W = 0, x, y, markers = [], stories = [];
@@ -81,6 +87,7 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
     markers = [];
     for (const s of stories) {
       const t = new Date(s.updated_at).getTime();
+      if (!intraday && range !== '5d') continue; // story dots only where they can be told apart
       if (t < data.start || t > pts[pts.length - 1][0] + 15 * 60e3) continue;
       const p = priceAt(t);
       const m = svg('g', { class: `chart-mark imp-${s.importance >= 8 ? 'hi' : 'lo'}`, transform: `translate(${x(t).toFixed(1)},${y(p[1]).toFixed(1)})` });
@@ -101,7 +108,7 @@ export function priceChart(data, { priceEl, changeEl, onStory } = {}) {
     cross.querySelector('circle').setAttribute('cy', cy);
     wrap.classList.add('scrubbing');
     const near = markers.find(m => Math.abs(m.px - cx) < 10);
-    tip.textContent = near ? `${fmtTime(p[0])} · ${HE && near.s.headline.he ? near.s.headline.he : near.s.headline.en}` : fmtTime(p[0]);
+    tip.textContent = near ? `${fmtPoint(p[0])} · ${HE && near.s.headline.he ? near.s.headline.he : near.s.headline.en}` : fmtPoint(p[0]);
     tip.style.left = `${Math.max(0, Math.min(W - tip.offsetWidth, cx - tip.offsetWidth / 2))}px`;
     tip.dataset.story = near ? near.s.id : '';
     if (priceEl) {

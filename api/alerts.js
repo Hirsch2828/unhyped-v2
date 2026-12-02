@@ -2,7 +2,8 @@ import { supabase } from '../lib/supabase.js';
 
 // POST /api/alerts  (called by n8n at the end of every hourly run, header x-alerts-secret)
 // Finds new stories not yet alerted and emails each account holder who follows that topic, via Resend.
-// notify "important" gets stories with importance >= 8; "all" gets every new story; "off" gets nothing.
+// notify "important" gets stories with importance >= 7 right away; "all" now means the morning brief
+// (one email a day, sent by a separate daily job), so it gets nothing here; "off" gets nothing.
 // Needs Vercel env: RESEND_API_KEY, ALERTS_SECRET, ALERTS_FROM (e.g. "Unhyped <alerts@yourdomain>").
 const SITE = 'https://unhyped-v2.vercel.app';
 const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -32,7 +33,7 @@ export default async function handler(req, res) {
 
     let sent = 0;
     for (const sub of subs) {
-      const mine = stories.filter(s => sub.topics.includes(s.topics.slug) && (sub.level === 'all' || s.importance >= 8));
+      const mine = stories.filter(s => sub.topics.includes(s.topics.slug) && sub.level === 'important' && s.importance >= 7);
       if (!mine.length) continue;
       const he = sub.lang === 'he';
       const top = mine[0];
