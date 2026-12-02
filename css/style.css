@@ -595,3 +595,7 @@ html[dir="rtl"] .sheet-input { text-align: right; }
   background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .waiting-hit b { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
 .waiting-hit-title { grid-column: 1 / -1; font-size: 15px; line-height: 20px; font-weight: 600; }
+
+.since-share { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 4px 0 8px; padding: 0 14px 0 12px; border-radius: 20px; border: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.since-share:active { transform: scale(0.96); }
+.since-share:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

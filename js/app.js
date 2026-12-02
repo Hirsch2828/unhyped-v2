@@ -569,6 +569,18 @@ async function sinceCard(prefs, box) {
     list.append(el('li')); list.lastChild.append(a);
   }
   box.append(list);
+  // Share to the group: a clean WhatsApp-ready summary of these stories
+  const share = el('button', 'since-share');
+  share.type = 'button';
+  share.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>';
+  share.append(T('Share to group', 'שיתוף לקבוצה'));
+  share.addEventListener('click', async () => {
+    const lines = top.map(st => `• ${topicBySlug(st.slug)?.ticker || topicName(topicBySlug(st.slug))} (${st.importance}/10): ${pick(st.headline)}\n${location.origin}/story.html?id=${st.id}`);
+    const text = `${T('What changed on my watchlist', 'מה השתנה ברשימת המעקב שלי')} 📈\n\n${lines.join('\n\n')}\n\n${T('via Unhyped', 'דרך Unhyped')}`;
+    try { if (navigator.share) return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  });
+  box.append(share);
   const more = fresh.length - top.length;
   if (more > 0) box.append(el('p', 'since-more', T(`+ ${more} more on your watchlist`, `+ עוד ${nStories(more)} ברשימת המעקב`)));
 }
