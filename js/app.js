@@ -1,10 +1,10 @@
 // Milestone 3: first visit (pick topics -> default + notifications) and the section screen.
 // Preferences live in this browser (localStorage); signed-in users also get them synced (js/account.js).
-import { icon } from './icons.js';
+import { icon, registerTickers } from './icons.js';
 import { themeButton } from './theme.js';
-import { island, mood } from './fx.js';
+import { mood } from './fx.js';
 import { pickBrief, openBrief } from './brief.js';
-import { saved, isSaved, isRead } from './library.js';
+import { saved, isSaved, isRead, markRead, tick, tracked, toggleTrack, milestoneUpdate } from './library.js';
 import { priceChart } from './chart.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
@@ -16,6 +16,7 @@ nav.querySelector('nav')?.setAttribute('aria-label', T('Main', 'ניווט רא�
 const PREFS = 'unhyped.prefs';      // { topics: [slug], default: slug, notify: 'off'|'important'|'all' }
 const VISITS = 'unhyped.visits';    // { slug: iso time of last visit }
 const MAX = 10;
+const MAG7 = [['TSLA', 'Tesla'], ['NVDA', 'Nvidia'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['GOOGL', 'Alphabet'], ['AMZN', 'Amazon'], ['META', 'Meta']];
 
 // ---------- small helpers ----------
 const store = {
@@ -64,13 +65,13 @@ const topicBySlug = (s) => TOPICS.find(t => t.slug === s);
 function pickTopics(prefs) {
   nav.hidden = true;
   const chosen = new Set(prefs?.topics || []);
-  const title = el('h1', '', T('What do you follow?', 'מה מעניין אותך?'));
-  const sub = el('p', 'muted', T(`Choose up to ${MAX} topics`, `בחרו עד ${MAX} נושאים`));
+  const title = el('h1', '', T('Which tickers do you follow?', 'אחרי אילו מניות אתם עוקבים?'));
+  const sub = el('p', 'muted', T(`Pick up to ${MAX}. You can add more anytime.`, `בחרו עד ${MAX}. אפשר להוסיף עוד בכל רגע.`));
 
   const search = el('label', 'search');
   search.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
   const input = el('input');
-  input.type = 'search'; input.placeholder = T('Find a topic', 'חיפוש נושא'); input.setAttribute('aria-label', input.placeholder);
+  input.type = 'search'; input.autocapitalize = 'characters'; input.placeholder = T('Ticker or company: TSLA, AAPL, QQQ', 'מניה או חברה: TSLA, AAPL, QQQ'); input.setAttribute('aria-label', input.placeholder);
   search.append(input);
 
   const list = el('ul', 'pick-list');
@@ -87,7 +88,8 @@ function pickTopics(prefs) {
       li.classList.toggle('locked', !on && chosen.size >= MAX);
     }
   }
-  function addRow(t) {
+  function addRow(t, onTap) {
+    registerTickers([t]);
     const li = el('li', 'pick');
     li.dataset.slug = t.slug;
     li.tabIndex = 0;
@@ -95,7 +97,8 @@ function pickTopics(prefs) {
     li.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
     li.innerHTML = `<span class="pick-icon">${icon(t.slug)}</span><span class="pick-name"></span><span class="box" aria-hidden="true"></span>`;
     li.querySelector('.pick-name').textContent = topicName(t);
-    const toggle = () => {
+    if (t.ticker) li.querySelector('.pick-name').append(el('span', 'pick-ticker', t.ticker));
+    const toggle = onTap ? () => onTap(li) : () => {
       if (chosen.has(t.slug)) chosen.delete(t.slug);
       else if (chosen.size < MAX) chosen.add(t.slug);
       refresh();
@@ -105,7 +108,26 @@ function pickTopics(prefs) {
     list.append(li);
     return li;
   }
-  for (const t of TOPICS) addRow(t);
+  // The Magnificent 7 (Tesla, Nvidia, Apple first) plus anything already chosen. Everything else comes from search.
+  // A Mag 7 name that isn't in the app yet is added the first time someone taps it.
+  for (const [tk, name] of MAG7) {
+    const t = TOPICS.find(x => x.ticker === tk);
+    if (t) { addRow(t); continue; }
+    addRow({ slug: `new-${tk}`, ticker: tk, name_en: name, name_he: name }, async (li) => {
+      if (li.classList.contains('busy') || chosen.size >= MAX) return;
+      li.classList.add('busy');
+      try {
+        const res = await fetch('/api/topic-suggest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, ticker: tk }) });
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error);
+        if (!topicBySlug(j.topic.slug)) TOPICS.push(j.topic);
+        const real = addRow(j.topic);
+        li.replaceWith(real);
+        chosen.add(j.topic.slug); refresh();
+      } catch (err) { li.classList.remove('busy'); add.replaceChildren(el('p', 'muted small', err.message || T('Could not add it. Try again.', 'לא הצלחנו להוסיף. נסו שוב.'))); }
+    });
+  }
+  for (const t of TOPICS) if (chosen.has(t.slug) && !MAG7.some(([tk]) => tk === t.ticker)) addRow(t);
 
   // "+ Add topic": nothing matches what they typed -> offer to add it
   const add = el('div', 'add-topic');
@@ -127,10 +149,10 @@ function pickTopics(prefs) {
       b.addEventListener('click', () => choose(t.slug));
       opts.append(b);
     }
-    if (!r.full) for (const sg of r.suggestions) {
+    if (!r.full) for (const sg of r.suggestions.filter(x => x.ticker)) {
       const b = el('button', 'add-opt');
       b.type = 'button';
-      b.append(el('b', '', sg.name), el('span', '', sg.ticker ? `${sg.ticker} · ${T('stock + news', 'מניה + חדשות')}` : T('news topic', 'נושא חדשות')));
+      b.append(el('b', '', sg.ticker), el('span', '', sg.name));
       b.addEventListener('click', async () => {
         b.disabled = true;
         try {
@@ -159,12 +181,12 @@ function pickTopics(prefs) {
   function filter() {
     const q = input.value.trim().toLowerCase();
     let shown = 0;
-    for (const li of list.children) { const t = topicBySlug(li.dataset.slug); li.hidden = !!q && !(t.name_en.toLowerCase().includes(q) || (t.name_he || '').includes(q)); if (!li.hidden) shown++; }
+    for (const li of list.children) { const t = topicBySlug(li.dataset.slug); li.hidden = !!q && !(t.name_en.toLowerCase().includes(q) || (t.name_he || '').includes(q) || (t.ticker || '').toLowerCase().startsWith(q)); if (!li.hidden) shown++; }
     add.replaceChildren();
     if (q.length >= 2 && !shown) {
       const b = el('button', 'add-btn');
       b.type = 'button';
-      b.textContent = T(`+ Add “${input.value.trim()}” as a topic`, `+ הוספת ״${input.value.trim()}״ כנושא`);
+      b.textContent = T(`Search “${input.value.trim().toUpperCase()}”`, `חיפוש ״${input.value.trim()}״`);
       b.addEventListener('click', () => suggest(input.value.trim()));
       add.append(b);
     }
@@ -173,7 +195,7 @@ function pickTopics(prefs) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = add.querySelector('.add-btn'); if (b) b.click(); } });
   go.addEventListener('click', () => setupFeed({ ...prefs, topics: TOPICS.map(t => t.slug).filter(s => chosen.has(s)) }));
 
-  app.replaceChildren(header(), title, sub, search, list, add, count, go);
+  app.replaceChildren(header(), title, sub, search, add, list, count, go);
   refresh();
 }
 
@@ -201,16 +223,17 @@ function setupFeed(prefs) {
       r.addEventListener('change', () => onPick(value));
       row.append(r);
       if (slug) { const i = el('span', 'pick-icon'); i.innerHTML = icon(slug, 20); row.append(i); }
-      row.append(el('span', '', label));
+      if (Array.isArray(label)) { const tx = el('span', 'radio-text'); tx.append(el('b', '', label[0]), el('span', 'muted small', label[1])); row.append(tx); }
+      else row.append(el('span', '', label));
       fs.append(row);
     }
     return fs;
   }
-  const g1 = group('default', T('Default topic', 'נושא ראשי'),
-    prefs.topics.map(s => [s, topicName(topicBySlug(s)), s]), def, v => { def = v; });
+  const g1 = group('default', T('Opens first', 'נפתח ראשון'),
+    prefs.topics.map(s => { const tt = topicBySlug(s); return [s, tt?.ticker ? `${tt.ticker} · ${topicName(tt)}` : topicName(tt), s]; }), def, v => { def = v; });
   // alerts are for account holders: signed in -> show where they go; guest -> offer a free account
   const alertBox = el('div', 'alert-box');
-  const note = el('p', 'muted small', T('One short email, only when it matters. Unsubscribe anytime.', 'מייל קצר, רק כשזה חשוב. אפשר להסיר בכל רגע.'));
+  const note = el('p', 'muted small', T('Short and calm. Turn it off anytime.', 'קצר ורגוע. אפשר לכבות בכל רגע.'));
   const save = () => { const p = { topics: prefs.topics, default: def, notify }; store.set(PREFS, p); dispatchEvent(new Event('unhyped:sync')); return p; };
   if (signedIn()) {
     alertBox.append(el('p', 'small', T(`Alerts go to ${accountEmail() || 'your account email'}.`, `ההתראות יגיעו אל ${accountEmail() || 'המייל של החשבון'}.`)));
@@ -221,8 +244,11 @@ function setupFeed(prefs) {
     alertBox.append(el('p', 'small', T('Email alerts need a free account, so they reach only you.', 'התראות במייל דורשות חשבון חינמי, כדי שיגיעו רק אליכם.')), b);
   }
   const showEmail = () => { alertBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
-  const g2 = group('notify', T('Email alerts', 'התראות במייל'),
-    [['off', T('Off', 'כבוי')], ['important', T('Only big news (8+)', 'רק חדשות גדולות (8+)')], ['all', T('Every new story', 'כל כתבה חדשה')]], notify, v => { notify = v; showEmail(); });
+  const g2 = group('notify', T('Email alerts', 'התראות במייל'), [
+    ['off', T('Off', 'כבוי')],
+    ['all', [T('Morning brief', 'תדריך בוקר'), T('Every morning before the open: what happened to your tickers, in 60 seconds.', 'כל בוקר לפני הפתיחה: מה קרה למניות שלך, ב-60 שניות.')]],
+    ['important', [T('Only what moves the stock', 'רק מה שמזיז את המניה'), T('Right away, only for stories rated 7 or higher.', 'מיד, רק על כתבות בדירוג 7 ומעלה.')]],
+  ], notify, v => { notify = v; showEmail(); });
   showEmail();
 
   const go = el('button', 'btn-primary', T('Open Unhyped →', 'לפתיחת Unhyped ←'));
@@ -232,7 +258,7 @@ function setupFeed(prefs) {
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', T('Set up your feed', 'הגדרת הפיד')), g1, g2, alertBox, note, go);
+  app.replaceChildren(top, el('h1', '', T('Your watchlist', 'רשימת המעקב שלך')), g1, g2, alertBox, note, go);
 }
 
 // ---------- screen 3: section ----------
@@ -271,7 +297,7 @@ async function stockParts(t, quoteSlot, rangeSlot) {
   const [qr, cr] = await Promise.allSettled([getJSON(`/api/quote?symbol=${t.ticker}`), getJSON(`/api/chart?symbol=${t.ticker}`)]);
   if (!document.body.contains(quoteSlot)) return null;
   const q = qr.status === 'fulfilled' ? qr.value : null;
-  const c = cr.status === 'fulfilled' ? cr.value : null;
+  let c = cr.status === 'fulfilled' ? cr.value : null;
   let priceEl = null, changeEl = null;
   if (q || c) {
     const price = q ? q.price : c.last;
@@ -288,12 +314,49 @@ async function stockParts(t, quoteSlot, rangeSlot) {
   if (c && c.points && c.points.length > 1) {
     const opts = { priceEl, changeEl, onStory: id => { location.href = `story.html?id=${id}`; } };
     let ch = priceChart(c, opts);
-    rangeSlot.replaceWith(ch.el);
-    // Live: while the market is open, refresh the line and price every minute.
+    let range = '1d';
+    const day = changeEl && { cls: changeEl.className, text: changeEl.textContent };
+    // 1D 5D 1M 6M 1Y 5Y: the change next to the price follows the chosen range
+    const pills = el('div', 'ranges');
+    pills.setAttribute('role', 'group');
+    pills.setAttribute('aria-label', T('Chart range', 'טווח הגרף'));
+    for (const [r, en, he] of [['1d', '1D', 'יום'], ['5d', '5D', 'שבוע'], ['1mo', '1M', 'חודש'], ['6mo', '6M', '6 ח׳'], ['1y', '1Y', 'שנה'], ['5y', '5Y', '5 ש׳']]) {
+      const b = el('button', 'range-pill', T(en, he));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(r === range));
+      b.addEventListener('click', async () => {
+        if (r === range) return;
+        range = r;
+        for (const x of pills.children) x.setAttribute('aria-pressed', String(x === b));
+        ch.el.classList.add('loading');
+        try {
+          const n = r === '1d' ? c : await getJSON(`/api/chart?symbol=${t.ticker}&range=${r}`);
+          if (range !== r) return;
+          if (changeEl) {
+            if (r === '1d') { changeEl.className = day.cls; changeEl.textContent = day.text; }
+            else {
+              const d = n.last - n.prev_close, pc = (d / n.prev_close) * 100, sg = d >= 0 ? '+' : '\u2212';
+              changeEl.className = `change ${d >= 0 ? 'up' : 'down'}`;
+              changeEl.textContent = `${sg}${Math.abs(d).toFixed(2)} \u00b7 ${sg}${Math.abs(pc).toFixed(2)}%`;
+            }
+          }
+          const next = priceChart(n, opts);
+          next.mark(ch.stories);
+          ch.el.replaceWith(next.el);
+          ch = next;
+        } catch (err) { ch.el.classList.remove('loading'); console.warn('chart range', err.message); }
+      });
+      pills.append(b);
+    }
+    const box = el('div', 'chart-box');
+    box.append(ch.el, pills);
+    rangeSlot.replaceWith(box);
+    // Live: while the market is open, refresh the line and price every minute (1D only).
     if (c.state === 'open') {
       const handle = { mark: (l) => ch.mark(l) };
       const timer = setInterval(async () => {
-        if (!document.body.contains(ch.el)) return clearInterval(timer);
+        if (!document.body.contains(ch.el) && !document.body.contains(box)) return clearInterval(timer);
+        if (range !== '1d') return;
         if (document.hidden || ch.el.classList.contains('scrubbing')) return;
         try {
           const n = await getJSON(`/api/chart?symbol=${t.ticker}`);
@@ -301,6 +364,7 @@ async function stockParts(t, quoteSlot, rangeSlot) {
           priceEl.textContent = `$${n.last.toFixed(2)}`;
           changeEl.className = `change ${d >= 0 ? 'up' : 'down'}`;
           changeEl.textContent = `${sg}${Math.abs(d).toFixed(2)} \u00b7 ${sg}${Math.abs(pc).toFixed(2)}%`;
+          day.cls = changeEl.className; day.text = changeEl.textContent; c = n;
           const next = priceChart(n, opts);
           next.el.classList.add('no-anim');
           next.mark(ch.stories);
@@ -310,7 +374,7 @@ async function stockParts(t, quoteSlot, rangeSlot) {
       }, 60000);
       return handle;
     }
-    return ch;
+    return { mark: (l) => ch.mark(l) };
   }
   if (q && q.high > q.low) {
     const pos = Math.min(100, Math.max(0, ((q.price - q.low) / (q.high - q.low)) * 100));
@@ -346,13 +410,17 @@ async function section(prefs, slug) {
   tabs.setAttribute('role', 'tablist');
   for (const s of prefs.topics) {
     const tt = topicBySlug(s), full = topicName(tt) || s;
-    const b = el('button', 'tab', full.length > 14 && tt && tt.ticker ? tt.ticker : full); // long names: show the ticker
+    const b = el('button', 'tab', tt && tt.ticker ? tt.ticker : full); // traders read tickers
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
     b.addEventListener('click', () => { if (s !== slug) goTopic(prefs, s); });
     tabs.append(b);
   }
+  const plus = el('a', 'tab tab-add', '+');
+  plus.href = '/?setup=1';
+  plus.setAttribute('aria-label', T('Add tickers', 'הוספת מניות'));
+  tabs.append(plus);
 
   const eyebrow = el('div', 'eyebrow', T('Following', 'במעקב'));
   const titleRow = el('div', 'topic-title');
@@ -367,12 +435,13 @@ async function section(prefs, slug) {
   const skel = el('div', 'story-list');
   skel.append(el('div', 'skel lead'), el('div', 'skel'), el('div', 'skel'));
   body.append(skel);
-  const head = header(island({ timeAgo }));
+  const head = header(el('span', 'updated'));
   const chrome = el('div', 'chrome');
   chrome.append(head, tabs);
   const block = el('div', 'topic-block');
   block.append(eyebrow, titleRow, rangeSlot);
   app.replaceChildren(chrome, block, body);
+  const since = el('section', 'since'); app.insertBefore(since, block); sinceCard(prefs, since);
   window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
@@ -384,8 +453,7 @@ async function section(prefs, slug) {
     if (!marked) { marked = true; chartP.then(ch => ch && ch.mark(stories)); }
     block.querySelector('.catchup')?.remove();
     const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
-    const top = [...(day.length ? day : stories)].sort((a, b) => b.importance - a.importance)[0];
-    head.replaceWith(header(island({ updated: info && info.last_run_at, top, timeAgo })));
+    head.querySelector('.updated').textContent = info && info.last_run_at ? T(`Updated ${timeAgo(info.last_run_at)}`, `עודכן ${timeAgo(info.last_run_at)}`) : '';
     const today = day.length;
     eyebrow.textContent = T(`${nStories(today)} in 24h`, `${nStories(today)} ב-24 שעות`);
     const brief = pickBrief(stories);
@@ -449,7 +517,167 @@ async function section(prefs, slug) {
   }
 }
 
+// ---------- "Since you last checked": the 3 things worth knowing across the whole watchlist ----------
+// Every new story on the watchlist stays here until the reader opens it, swipes it away, or taps Close all.
+const SINCE_DAYS = 3;
+async function sinceCard(prefs, box) {
+  const from = new Date(Date.now() - SINCE_DAYS * 864e5).toISOString();
+  const feeds = await Promise.allSettled(prefs.topics.map(async s => {
+    const d = FEED.get(s) || await getJSON(`/api/stories?topic=${s}`);
+    if (!FEED.has(s)) FEED.set(s, d);
+    return d.stories.map(st => ({ ...st, slug: s }));
+  }));
+  if (!document.body.contains(box)) return;
+  const items = feeds.flatMap(f => f.status === 'fulfilled' ? f.value : [])
+    .filter(st => st.updated_at > from && !isRead(st.id))
+    .sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
+  box.replaceChildren();
+  // coming back from a story (back button keeps the old page): rebuild so opened stories drop off
+  addEventListener('pageshow', e => { if (e.persisted && document.body.contains(box)) sinceCard(prefs, box); }, { once: true });
+  const head = el('div', 'since-head');
+  const count = el('span', 'eyebrow');
+  const paintCount = (n) => { count.textContent = n ? T(`New since you last checked · ${n}`, `חדש מאז שבדקת · ${n}`) : T('Since you last checked', 'מאז שבדקת'); };
+  paintCount(items.length);
+  head.append(count);
+  box.append(head);
+  const done = () => {
+    box.replaceChildren(head);
+    paintCount(0);
+    head.querySelector('.since-all')?.remove();
+    const q = el('p', 'since-quiet');
+    q.append(el('b', '', T('You’re all caught up.', 'ראית הכל.')), ' ', T('New stories on your tickers will show up here.', 'כתבות חדשות על המניות שלך יופיעו כאן.'));
+    box.append(q);
+  };
+  if (!items.length) return done();
+
+  const all = el('button', 'since-all', T('Close all', 'סגירת הכל'));
+  all.type = 'button';
+  all.addEventListener('click', () => { for (const st of items) markRead(st.id); tick(12); done(); });
+  head.append(all);
+
+  const list = el('ul', 'since-list');
+  const left = () => list.children.length;
+  for (const st of items) {
+    const tt = topicBySlug(st.slug);
+    const li = el('li', 'since-item');
+    const del = el('button', 'since-del');
+    del.type = 'button';
+    del.setAttribute('aria-label', T(`Remove: ${pick(st.headline)}`, `הסרה: ${pick(st.headline)}`));
+    del.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    const a = el('a', 'since-row');
+    a.href = `story.html?id=${st.id}`;
+    a.style.setProperty('--accent', `var(--${st.slug}, var(--ink))`);
+    const tag = el('span', 'since-tk');
+    tag.innerHTML = icon(st.slug, 16);
+    tag.append(tt?.ticker || topicName(tt));
+    const txt = el('span', 'since-text');
+    const meta = el('span', 'since-meta');
+    meta.append(tag, el('span', 'time', timeAgo(st.updated_at)), bars(st.importance || 0));
+    txt.append(meta, el('span', 'since-title', pick(st.headline)));
+    a.append(txt);
+    li.append(del, a);
+    list.append(li);
+    const remove = () => {
+      markRead(st.id); tick(10);
+      li.classList.add('gone');
+      setTimeout(() => { li.remove(); paintCount(left()); if (!left()) done(); }, 220);
+    };
+    del.addEventListener('click', remove);
+    // swipe the row toward the start (left, or right in Hebrew) to show the X
+    const dir = HE ? 1 : -1, OPEN = 72;
+    let sx = 0, sy = 0, dx = 0, lock = null, open = false;
+    a.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; lock = null; }, { passive: true });
+    a.addEventListener('touchmove', e => {
+      const mx = e.touches[0].clientX - sx, my = e.touches[0].clientY - sy;
+      if (!lock) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; lock = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'; }
+      if (lock !== 'x') return;
+      e.preventDefault();
+      dx = Math.max(-OPEN * 1.3, Math.min(OPEN * 1.3, (open ? dir * OPEN : 0) + mx)) ;
+      if (dx * dir < 0) dx = 0;
+      a.style.transition = 'none';
+      a.style.transform = `translateX(${dx}px)`;
+    }, { passive: false });
+    a.addEventListener('touchend', () => {
+      if (lock !== 'x') return;
+      a.style.transition = '';
+      open = Math.abs(dx) > OPEN / 2;
+      a.style.transform = open ? `translateX(${dir * OPEN}px)` : '';
+      li.classList.toggle('open', open);
+      a._swiped = true; setTimeout(() => { a._swiped = false; }, 300);
+    });
+    a.addEventListener('click', e => { if (a._swiped || open) { e.preventDefault(); if (open && !a._swiped) { open = false; a.style.transform = ''; li.classList.remove('open'); } } });
+  }
+  box.append(list);
+  // show 5 at first so the ticker stays in view; the rest one tap away
+  const SHOW = 5;
+  const moreBtn = el('button', 'since-moreall');
+  moreBtn.type = 'button';
+  const paintMore = () => {
+    const hidden = [...list.children].filter(li => li.hidden).length;
+    moreBtn.hidden = !hidden;
+    moreBtn.textContent = T(`Show ${hidden} more`, `עוד ${hidden}`);
+  };
+  [...list.children].forEach((li, i) => { li.hidden = i >= SHOW; });
+  moreBtn.addEventListener('click', () => { [...list.children].forEach(li => { li.hidden = false; }); paintMore(); });
+  new MutationObserver(() => { const shown = [...list.children].filter(li => !li.hidden).length; const next = [...list.children].find(li => li.hidden); if (shown < SHOW && next) next.hidden = false; paintMore(); }).observe(list, { childList: true });
+  paintMore();
+  box.append(moreBtn);
+  // Share to the group: a clean WhatsApp-ready summary of the top stories
+  const share = el('button', 'since-share');
+  share.type = 'button';
+  share.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>';
+  share.append(T('Share to group', 'שיתוף לקבוצה'));
+  share.addEventListener('click', async () => {
+    const lines = items.slice(0, 5).map(st => `• ${topicBySlug(st.slug)?.ticker || topicName(topicBySlug(st.slug))} (${st.importance}/10): ${pick(st.headline)}\n${location.origin}/story.html?id=${st.id}`);
+    const text = `${T('What changed on my watchlist', 'מה השתנה ברשימת המעקב שלי')} 📈\n\n${lines.join('\n\n')}\n\n${T('via Unhyped', 'דרך Unhyped')}`;
+    try { if (navigator.share) return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  });
+  box.append(share);
+}
+
 // ---------- saved stories ----------
+// "Waiting for": milestones tracked from stories, with the result once a newer story covers it
+function waitingFor() {
+  const items = tracked();
+  if (!items.length) return null;
+  const box = el('section', 'waiting');
+  box.append(el('div', 'eyebrow', T('Waiting for', 'מחכים ל')));
+  const ul = el('ul', 'waiting-list');
+  for (const it of items) {
+    const li = el('li', 'waiting-item');
+    li.style.setProperty('--accent', `var(--${it.slug}, var(--ink))`);
+    const top = el('div', 'waiting-top');
+    const tag = el('span', 'since-tk');
+    tag.innerHTML = icon(it.slug, 16);
+    tag.append(it.ticker || it.name || it.slug);
+    const x = el('button', 'since-x', '×');
+    x.type = 'button'; x.setAttribute('aria-label', T('Stop tracking', 'הפסקת מעקב'));
+    x.addEventListener('click', () => { toggleTrack(it); li.remove(); if (!ul.children.length) box.remove(); });
+    top.append(tag, el('span', 'time', T(`tracked ${timeAgo(it.tracked_at)}`, `במעקב ${timeAgo(it.tracked_at)}`)), x);
+    const from = el('a', 'waiting-from', T(`From: ${pick(it.headline)}`, `מתוך: ${pick(it.headline)}`));
+    from.href = `story.html?id=${it.id}`;
+    const result = el('p', 'waiting-result muted small', T('Checking for news…', 'בודקים אם יש חדש…'));
+    li.append(top, el('p', 'waiting-what', it.what), from, result);
+    ul.append(li);
+    (async () => {
+      try {
+        const d = FEED.get(it.slug) || await getJSON(`/api/stories?topic=${it.slug}`);
+        if (!FEED.has(it.slug)) FEED.set(it.slug, d);
+        const up = milestoneUpdate(it, d.stories);
+        if (!up) { result.textContent = T('No result yet. It will show up here.', 'עוד אין תוצאה. היא תופיע כאן.'); return; }
+        const a = el('a', 'waiting-hit');
+        a.href = `story.html?id=${up.id}`;
+        a.append(el('b', '', T('Update', 'עדכון')), el('span', 'time', timeAgo(up.updated_at)), el('span', 'waiting-hit-title', pick(up.headline)));
+        result.replaceWith(a);
+        li.classList.add('has-update');
+      } catch { result.textContent = T('Could not check right now.', 'לא הצלחנו לבדוק כרגע.'); }
+    })();
+  }
+  box.append(ul);
+  return box;
+}
+
 function savedScreen() {
   CURRENT = null;
   nav.hidden = false;
@@ -463,6 +691,8 @@ function savedScreen() {
   const where = signedIn() ? T('synced to your account', 'מסונכרנות לחשבון') : T('kept on this device', 'שמורות במכשיר הזה');
   const sub = el('p', 'muted', list.length ? `${nStories(list.length)}, ${where}` : '');
   const parts = [chrome, h, sub, accountBox()];
+  const waiting = waitingFor();
+  if (waiting) parts.push(waiting);
   if (list.length) {
     const l = el('div', 'story-list saved-list');
     for (const s of list) { const c = storyCard(s); c.style.setProperty('--accent', `var(--${s.slug}, var(--ink))`); l.append(c); }
@@ -489,7 +719,7 @@ function toast(msg) {
 }
 swipeCards(app, { onToast: toast });
 if (HE) {
-  const names = { home: 'בית', topics: 'נושאים', saved: 'שמורים' };
+  const names = { home: 'בית', topics: 'הגדרות', saved: 'שמורים' };
   nav.querySelectorAll('a').forEach(l => { l.lastChild.textContent = names[l.dataset.tab]; });
 }
 pullToRefresh(() => CURRENT ? section(CURRENT.prefs, CURRENT.slug) : Promise.resolve());
@@ -502,7 +732,7 @@ app.addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
   touch = null;
   if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
-  if (e.target.closest('.seg, .story-card, .chart-svg')) return; // these handle their own sideways moves
+  if (e.target.closest('.seg, .story-card, .chart-svg, .since-item')) return; // these handle their own sideways moves
   const list = CURRENT.prefs.topics, i = list.indexOf(CURRENT.slug);
   const next = list[i + (dx < 0 ? 1 : -1)];
   if (next) goTopic(CURRENT.prefs, next);
@@ -511,6 +741,7 @@ app.addEventListener('touchend', e => {
 async function start() {
   try {
     ({ topics: TOPICS } = await getJSON('/api/stories?topics=1'));
+    registerTickers(TOPICS);
   } catch (err) {
     console.error(err);
     app.replaceChildren(header(), el('p', 'muted', T('Could not load topics. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.')));

@@ -1,5 +1,5 @@
 import { T, LABELS } from './i18n.js';
-// Design v4 effects: Dynamic Island and mood sky. Plain DOM, no libraries.
+// Design v4 effects: mood sky. Plain DOM, no libraries.
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -8,53 +8,6 @@ function el(tag, cls, text) {
   return e;
 }
 
-// ---------- Dynamic Island ----------
-// A black capsule at the top. Collapsed: live dot + last update. Tap: it morphs open
-// into a Live Activity with the most important story of the day.
-export function island({ updated, top, timeAgo }) {
-  const wrap = el('div', 'island-slot');
-  const isl = el('button', 'island');
-  isl.type = 'button';
-  isl.setAttribute('aria-expanded', 'false');
-
-  const pill = el('span', 'island-pill');
-  pill.append(el('b', 'island-dot'), el('span', 'island-text', updated ? T(`Updated ${timeAgo(updated)}`, `עודכן ${timeAgo(updated)}`) : T('Live', 'חי')));
-  if (top) pill.append(el('span', 'island-imp', String(top.importance)));
-  isl.setAttribute('aria-label', updated ? T(`Updated ${timeAgo(updated)}. Show top story`, `עודכן ${timeAgo(updated)}. הצגת הכתבה המובילה`) : T('Live', 'חי'));
-
-  const panel = el('span', 'island-panel');
-  if (top) {
-    const row = el('span', 'island-row');
-    row.append(el('span', `island-label is-${top.label}`, LABELS[top.label] || top.label.toUpperCase()), el('span', 'island-time', timeAgo(top.updated_at)));
-    const meter = el('span', 'island-meter');
-    for (let i = 0; i < 10; i++) meter.append(el('i', i < top.importance ? 'f' : ''));
-    row.append(meter);
-    const head = el('span', 'island-head', T(top.headline.en, top.headline.he || top.headline.en));
-    const go = el('a', 'island-go', T('Open story', 'לכתבה'));
-    go.href = `story.html?id=${top.id}`;
-    go.addEventListener('click', e => e.stopPropagation());
-    panel.append(row, head, go);
-  }
-  isl.append(pill, panel);
-  wrap.append(isl);
-
-  if (!top) { isl.disabled = true; return wrap; }
-  const set = (open) => {
-    isl.classList.toggle('open', open);
-    isl.setAttribute('aria-expanded', String(open));
-    isl.style.setProperty('--h', open ? `${panel.scrollHeight + 20}px` : '');
-  };
-  isl.addEventListener('click', () => set(!isl.classList.contains('open')));
-  document.addEventListener('click', e => { if (!wrap.contains(e.target)) set(false); });
-  addEventListener('scroll', () => isl.classList.contains('open') && set(false), { passive: true });
-  if (top.importance >= 8) isl.classList.add('hot');
-
-  // Starts closed: the top story opens only when tapped, so it never covers the topic bar.
-  return wrap;
-}
-
-// ---------- Mood sky: background follows the tone of today's coverage ----------
-// score -1..1 from sentiment weighted by importance. Returns a short word for the UI.
 export function mood(stories) {
   const day = stories.filter(s => Date.now() - new Date(s.updated_at) < 864e5);
   const list = day.length ? day : stories.slice(0, 8);

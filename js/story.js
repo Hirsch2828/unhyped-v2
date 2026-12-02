@@ -1,7 +1,7 @@
 // story.html?id=<uuid>  -> one story (Bottom line, key numbers, importance, sections that have content, sources)
 // story.html?topic=tesla -> temporary list of a topic's stories (the real section screen comes in Milestone 3)
 import { themeButton } from './theme.js';
-import { isSaved, toggleSave, markRead, tick } from './library.js';
+import { isSaved, toggleSave, markRead, tick, isTracked, toggleTrack } from './library.js';
 import { pull, signedIn } from './account.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, langButton } from './i18n.js';
 const params = new URLSearchParams(location.search);
@@ -107,6 +107,27 @@ async function showStory(id) {
   if (has(en.importance_reason)) imp.append(el('p', '', en.importance_reason));
   extras.push(imp);
 
+  // Next milestone: the first point of "What to watch next", with a button to track it
+  if (has(en.what_to_watch)) {
+    const what = firstSentence(en.what_to_watch);
+    const ms = el('section', 'milestone');
+    const top = el('div', 'milestone-head');
+    top.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+    top.append(el('span', 'eyebrow', T('Next milestone', 'אבן הדרך הבאה')));
+    const btn = el('button', 'track-btn');
+    btn.type = 'button';
+    const paint = (on) => { btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); btn.textContent = on ? T('Tracking ✓', 'במעקב ✓') : T('Track this', 'לעקוב'); };
+    paint(isTracked(story.id));
+    btn.addEventListener('click', () => {
+      const on = toggleTrack({ id: story.id, slug: t.slug, name: t.name_en, ticker: t.ticker, headline: story.headline, what, updated_at: story.updated_at });
+      paint(on); tick(12);
+      toast(on ? T('Tracking. You’ll see the result in Saved → Waiting for.', 'במעקב. התוצאה תופיע בשמורים ← מחכים ל.') : T('Stopped tracking', 'הפסקנו לעקוב'));
+    });
+    top.append(btn);
+    ms.append(top, el('p', '', what));
+    extras.push(ms);
+  }
+
   const names = t.kind === 'sports_team' ? SECTIONS_TEAM : t.kind === 'field' ? SECTIONS_FIELD : {};
   const parts = el('div', 'sections');
   let shown = 0;
@@ -160,6 +181,18 @@ async function showStory(id) {
   view.replaceChildren(head, bottom, ...extras, ...(shown ? [parts] : []), src);
   markRead(story.id);
   nextStory(story);
+}
+
+// First sentence, without cutting at "Dec." or "U.S." style abbreviations
+function firstSentence(text) {
+  const t = String(text).trim(), re = /[.!?](?=\s+\S)/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const word = t.slice(0, m.index).split(/\s/).pop();
+    if (/^(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Inc|Corp|Co|Ltd|vs|St|Mr|Ms|Dr|No|[A-Z]|[A-Z]\.[A-Z])$/.test(word)) continue;
+    return t.slice(0, m.index + 1);
+  }
+  return t.length > 220 ? t.slice(0, 217) + '…' : t;
 }
 
 // ---------- Save / Listen / Share ----------
