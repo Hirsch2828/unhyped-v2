@@ -1,4 +1,4 @@
-// story.html?id=<uuid>  -> one story (Bottom line open, 7 sections collapsed, sources)
+// story.html?id=<uuid>  -> one story (Bottom line, key numbers, importance, sections that have content, sources)
 // story.html?topic=tesla -> temporary list of a topic's stories (the real section screen comes in Milestone 3)
 import { themeButton } from './theme.js';
 import { isSaved, toggleSave, markRead, tick } from './library.js';
@@ -21,10 +21,15 @@ const SECTIONS = [
   ['why_it_matters', T('Why it matters', 'למה זה חשוב')],
   ['impact_company', T('Company impact', 'השפעה על החברה')],
   ['impact_stock', T('Stock impact', 'השפעה על המניה')],
-  ['sentiment_note', T('Sentiment & intensity', 'סנטימנט ועוצמה')],
   ['bull_bear', T('Bull vs. Bear', 'שורים מול דובים')],
   ['analysts', T('Analysts', 'אנליסטים')],
+  ['what_to_watch', T('What to watch next', 'מה לעקוב אחריו')],
+  ['unknowns', T('Still unknown', 'מה עוד לא ידוע')],
 ];
+// Empty or filler sections are not shown at all
+const EMPTY = new Set(['', 'Not enough information', 'Not relevant', 'אין מספיק מידע', 'לא רלוונטי']);
+const has = (v) => typeof v === 'string' && !EMPTY.has(v.trim().replace(/\.$/, ''));
+const tier = (n) => n >= 8 ? ['high', T('High importance', 'חשיבות גבוהה')] : n >= 6 ? ['medium', T('Medium importance', 'חשיבות בינונית')] : ['low', T('Low importance', 'חשיבות נמוכה')];
 const SECTIONS_TEAM = { impact_company: T('Team impact', 'השפעה על הקבוצה'), impact_stock: T('Table & season', 'טבלה ועונה') };
 const SECTIONS_FIELD = { impact_company: T('Impact on the field', 'השפעה על התחום'), impact_stock: T('Market impact', 'השפעה על השוק') };
 
@@ -50,9 +55,10 @@ async function showStory(id) {
   const t = story.topics;
   // "en" holds the sections in the reader's language (Hebrew falls back to English per field)
   const en = { ...story.sections.en };
-  const NEI = T('Not enough information', 'אין מספיק מידע');
-  if (HE && story.sections.he) for (const k in story.sections.he) if (story.sections.he[k]) en[k] = story.sections.he[k];
-  for (const k in en) if (en[k] === 'אין מספיק מידע' || en[k] === 'Not enough information') en[k] = NEI;
+  if (HE && story.sections.he) for (const k in story.sections.he) {
+    const v = story.sections.he[k];
+    if (Array.isArray(v) ? v.length : has(v)) en[k] = v;
+  }
   const headline = pick(story.headline);
   document.title = `${headline} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
@@ -64,50 +70,56 @@ async function showStory(id) {
   const meta = el('div', 'meta');
   meta.append(patch(story.label), el('span', 'time', `${HE ? (n === 1 ? 'מקור אחד' : `${n} מקורות`) : `${n} ${n === 1 ? 'source' : 'sources'}`} · ${timeAgo(story.updated_at)}`));
 
+  const why = has(en.label_reason) ? el('p', 'label-reason', en.label_reason) : null;
+
   const bottom = el('section', 'bottom-line');
   bottom.append(el('div', 'eyebrow', T('Bottom line', 'בשורה התחתונה')), el('p', '', en.bottom_line));
 
-  // Importance + sentiment panel
-  const gauges = el('div', 'gauges');
-  const g1 = el('div', 'gauge');
-  g1.append(el('span', 'eyebrow', T('Importance', 'חשיבות')), el('b', '', `${story.importance} / 10`));
-  const g2 = el('div', 'gauge');
-  const sent = story.sentiment || 'neutral';
-  const color = sent === 'positive' ? 'var(--up)' : sent === 'negative' ? 'var(--down)' : 'var(--ink2)';
-  const sb = el('b', '', HE ? { positive: 'חיובי', negative: 'שלילי', neutral: 'ניטרלי' }[sent] : sent[0].toUpperCase() + sent.slice(1));
-  sb.style.color = color;
-  const strength = el('div', 'strength');
-  for (let i = 0; i < 3; i++) {
-    const seg = el('i');
-    if (i < (story.sentiment_strength || 1)) seg.style.background = color;
-    strength.append(seg);
+  const extras = [];
+  if (has(en.what_changed)) {
+    const c = el('section', 'changed');
+    c.append(el('div', 'eyebrow', T('What changed', 'מה השתנה')), el('p', '', en.what_changed));
+    extras.push(c);
   }
-  strength.setAttribute('aria-label', T(`Intensity ${story.sentiment_strength || 1} of 3`, `עוצמה ${story.sentiment_strength || 1} מתוך 3`));
-  g2.append(el('span', 'eyebrow', T('Sentiment', 'סנטימנט')), sb, strength);
-  gauges.append(g1, g2);
+  const nums = Array.isArray(en.key_numbers) ? en.key_numbers.filter(x => x && x.value) : [];
+  if (nums.length) {
+    const box = el('section', 'key-numbers');
+    box.append(el('div', 'eyebrow', T('Key numbers', 'מספרים חשובים')));
+    const grid = el('div', 'kn-grid');
+    for (const n of nums) { const cell = el('div', 'kn'); cell.append(el('b', '', n.value), el('span', '', n.what)); grid.append(cell); }
+    box.append(grid);
+    extras.push(box);
+  }
+  const [tk, tl] = tier(story.importance || 1);
+  const imp = el('section', `importance imp-${tk}`);
+  const meter = el('span', 'imp-meter');
+  for (let i = 0; i < 3; i++) meter.append(el('i', i < { low: 1, medium: 2, high: 3 }[tk] ? 'f' : ''));
+  const impHead = el('div', 'imp-head');
+  impHead.append(meter, el('b', '', tl));
+  imp.append(impHead);
+  if (has(en.importance_reason)) imp.append(el('p', '', en.importance_reason));
+  extras.push(imp);
 
   const names = t.kind === 'sports_team' ? SECTIONS_TEAM : t.kind === 'field' ? SECTIONS_FIELD : {};
   const parts = el('div', 'sections');
-  SECTIONS.forEach(([key, label], i) => {
+  let shown = 0;
+  for (const [key, label] of SECTIONS) {
+    if (key === 'bull_bear' ? !(has(en.bull_case) && has(en.bear_case)) : !has(en[key])) continue;
     const d = el('details', 'section');
-    if (i === 0) d.open = true;
+    if (shown === 0) d.open = true;
+    shown++;
     const sum = el('summary');
-    sum.append(el('span', 'num', String(i + 1).padStart(2, '0')), el('span', 'label', names[key] || label));
+    sum.append(el('span', 'num', String(shown).padStart(2, '0')), el('span', 'label', names[key] || label));
     d.append(sum);
     const body = el('div', 'section-body');
     if (key === 'bull_bear') {
       const bull = el('p'); bull.append(el('span', 'label-inline', T('BULL', 'שורי')), en.bull_case);
       const bear = el('p'); bear.append(el('span', 'label-inline', T('BEAR', 'דובי')), en.bear_case);
       body.append(bull, bear);
-    } else {
-      body.append(el('p', '', en[key]));
-      if (key === 'impact_stock' && en.if_you_hold && en.if_you_hold !== 'Not relevant' && en.if_you_hold !== 'לא רלוונטי') {
-        body.append(el('p', '', en.if_you_hold));
-      }
-    }
+    } else body.append(el('p', '', en[key]));
     d.append(body);
     parts.append(d);
-  });
+  }
 
   const src = el('section', 'sources');
   const srcList = el('div', 'source-list');
@@ -122,8 +134,10 @@ async function showStory(id) {
   }
 
   const head = el('div', 'story-head');
-  head.append(meta, el('h1', 'story-title', headline), actions(story, en));
-  view.replaceChildren(head, bottom, gauges, parts, src);
+  head.append(meta, el('h1', 'story-title', headline));
+  if (why) head.append(why);
+  head.append(actions(story, en));
+  view.replaceChildren(head, bottom, ...extras, ...(shown ? [parts] : []), src);
   markRead(story.id);
   nextStory(story);
 }
@@ -171,9 +185,8 @@ function actions(story, en) {
     const stop = () => { speechSynthesis.cancel(); listen.classList.remove('on'); listen.setAttribute('aria-pressed', 'false'); listen.children[1].textContent = T('Listen', 'האזנה'); };
     listen.addEventListener('click', () => {
       if (listen.classList.contains('on')) return stop();
-      const skip = new Set(['Not enough information', 'Not relevant', 'אין מספיק מידע', 'לא רלוונטי', '']);
-      const text = [headline, en.bottom_line, en.what_happened, en.why_it_matters, en.impact_stock]
-        .filter(x => x && !skip.has(x)).join('. ');
+      const text = [headline, en.bottom_line, en.what_changed, en.what_happened, en.why_it_matters, en.what_to_watch]
+        .filter(has).join('. ');
       const u = new SpeechSynthesisUtterance(text);
       u.lang = HE ? 'he-IL' : 'en-US'; u.rate = 1.02;
       u.onend = u.onerror = stop;

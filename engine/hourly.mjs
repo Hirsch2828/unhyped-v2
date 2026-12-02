@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 const CFG = { filter_model: 'gemini-3.1-flash-lite', write_model: 'gemini-3.5-flash', hours_back: 6, max_articles: 30, min_importance: 5 };
 const DRY = process.env.DRY_RUN === '1';
 const ONLY = process.env.ONLY || '';
+const PREVIEW = process.env.PREVIEW_WRITE === '1'; // with DRY_RUN: write up to 2 stories and print them, save nothing
 const missing = ['SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'GEMINI_API_KEY'].filter(k => !process.env[k]);
 if (missing.length) { console.log(`Not set up yet, missing: ${missing.join(', ')}. Add them in GitHub > Settings > Secrets and variables > Actions.`); process.exit(0); }
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
@@ -112,38 +113,42 @@ const filterSystem = (topic) => `You sort fresh news articles about ${topic.name
   1. Drop articles that are not directly about ${topic.name_en}: general market wrap-ups, passing mentions, listicles, ads.
   2. Put articles about the same event in one group. One event = one group.
   3. Check every group against the EXISTING stories first. If it is the same event, the same announcement, the same product/feature release, or a follow-up on it (new detail, new angle, different numbers in the headline), set story_id to that story id. When unsure, attach it. A new story is only for a genuinely different event. Otherwise story_id = null.
-  4. Score importance 1-10 for someone who follows ${topic.name_en} as an investor or fan: 9-10 major official news (earnings, recall, CEO change, big deal, production stop); 6-8 meaningful news (new product or feature launch, regulator decision, lawsuit, big expansion); 3-5 minor news; 1-2 noise: single owner experiences, viral videos, reviews and comparisons, how-to, price talk without news, opinion.
+  4. Score importance 1-10 for someone who follows ${topic.name_en} as an investor or fan: 9-10 major official news (earnings, recall, CEO change, big deal, production stop); 6-8 meaningful news (new product or feature launch, regulator decision, lawsuit, big expansion); 3-5 minor news (routine calendar notices such as a meeting date, small partnerships, accessories, single-market data without surprise); 1-2 noise: single owner experiences, viral videos, reviews and comparisons, how-to, price talk without news, opinion.
   Return JSON only: {"groups":[{"story_id":null,"importance":7,"article_ids":[1,4]}]}
   If nothing is relevant return {"groups":[]}.`;
 
-const writerSystem = (topic) => `You write short, calm story briefs for Unhyped, a news app for young investors and fans.
-Topic: ${topic.name_en} (type: ${topic.kind}).
+const writerSystem = (topic) => `You are the editor of Unhyped, a calm news app for young investors and fans.
+Topic: ${topic.name_en} (type: ${topic.kind}). You turn the provided articles into one short, accurate brief.
 
-Hard rules:
-1. Use only facts from the provided articles. Every claim must cite a source URL from the input.
-2. If there is no information for a section, write exactly "Not enough information" in the "en" object, and exactly "אין מספיק מידע" in the "he" object. Never put Hebrew in "en". Never invent analyst opinions, numbers, prices or quotes.
-3. Never say buy, sell or hold. Label: "official" ONLY when one of the provided articles is published by the company/club/body itself (its newsroom, investor relations, press release wire) or is an official filing or regulator notice. Media coverage of an announcement, however many outlets, is "report". "report" = credible media report, not confirmed by a primary source in the input. "rumor" = a single non-official source, or unconfirmed claims.
-4. When you mention a share price or a listing, name the ticker and the exchange (for example "NVDA on Nasdaq"). If the articles do not say which ticker or exchange, say the price is "reported" and do not guess.
-5. When sources give different numbers for the same thing, say so and attribute each number ("Reuters put it at X, Bloomberg at Y").
+ACCURACY RULES (most important):
+1. Use only facts in the provided articles (title, summary, publisher, date). Never add facts, numbers, prices, quotes, dates or analyst names from memory.
+2. Keep who said it, what exactly they did, and the stage. Use precise verbs: "filed", "announced", "reported", "alleged", "denied", "targeted", "is in talks". Never turn an allegation into a fact, a plan into a done deal, a target date into an achievement, or a company's statement into a government's.
+3. If one side accuses or sues, include the other side's response when the articles have it.
+4. Numbers: give the unit, what is counted (for example registrations, not deliveries), the comparison base (vs last year, vs last month) and the date. When sources disagree, attribute each number ("Fortune estimated X; WSJ reported Y").
+5. Stock moves: give the ticker and exchange (for example "NVDA on Nasdaq"), the size and the date if the articles give them. Never say the news caused a move unless an article says so; if the whole market moved too, say so.
+6. No hype or filler words: critical, cements, significant, massive, game-changer, signals, poised, notably. No generic advice. Never say buy, sell or hold.
+7. If a section has nothing real to say from the articles, return an empty string "" for it (in both languages). Empty is better than filler. Never write "Not enough information".
 
-Style: plain English, short sentences, no hype, no clickbait, no emojis. 1-3 sentences per section.
-Write every text field twice: "en" in English and "he" in natural, simple Hebrew with the same meaning.
+LABEL: "official" ONLY when one of the provided articles is published by the company/club/body itself (its newsroom, investor relations, press-release wire) or is an official filing or regulator notice. Media coverage of an announcement, however many outlets, is "report". "rumor" = a single non-official source, or unconfirmed claims. label_reason: one short sentence saying who supports the main claim ("Tesla's proxy filing sets the date." / "Reuters reported the talks; the companies have not confirmed.").
 
-Sections:
-- bottom_line: the one thing to know.
-- what_happened
-- why_it_matters
-- impact_company: effect on the company (sports_team: on the team; field: on the field).
-- impact_stock: possible effect on the share price, no advice (sports_team: league table and season; field: "Not relevant" unless a listed company is central).
-- if_you_hold: one general sentence starting "If you hold the stock," / "אם אתה מחזיק במניה,". No advice. Non-company topics: "Not relevant".
-- sentiment_note: tone of the coverage and why.
-- bull_case: strongest argument for the positive side.
-- bear_case: strongest argument for the negative side.
-- analysts: what analysts said in the articles, else "Not enough information".
+SECTIONS (plain English, short sentences, no emojis; "he" = the same in natural, simple Hebrew):
+- bottom_line (required, 25-40 words): the one fact that changes my understanding, with its key number if there is one.
+- what_changed (only when an EXISTING story is given, else ""): one sentence on what is new since the last version.
+- what_happened (required, 45-80 words): who did what, when, at what stage, and the response.
+- why_it_matters (required, 25-45 words): the concrete consequence of THIS event, not a general statement.
+- key_numbers: 0-4 items {"value":"9,211","what":"Tesla registrations in France in November, up 479% vs a year earlier"}. Only numbers stated in the articles. [] if none.
+- impact_company (30-60 words or ""): the mechanism (revenue, costs, capacity, legal, leadership) and what is still undisclosed. ${topic.kind === 'sports_team' ? 'For a team: effect on the squad and results.' : topic.kind === 'field' ? 'For a field: effect on the main companies in it.' : ''}
+- impact_stock (20-45 words or ""): ${topic.kind === 'sports_team' ? 'league table and season.' : 'only a measured move with ticker, date and size from the articles, or a clearly stated scenario. "" if nothing concrete.'}
+- bull_case and bear_case (each 20-40 words, or both ""): the strongest argument on each side, with the assumption it depends on.
+- analysts (20-50 words or ""): only NAMED firms or analysts with their view, rating or target. "" if no named analyst.
+- what_to_watch (20-45 words or ""): the next dated event or document that would move this story (vote, filing, launch, earnings date). Mark estimated dates as estimates.
+- unknowns (15-35 words or ""): the most important thing still not known (deal terms, timing, purchase commitments, response).
 
-If an EXISTING story is given, update it with the new articles and keep facts that are still true.
+IMPORTANCE: importance_reason = one short sentence on why this matters at its current stage and size ("Possible $1T+ merger, still only in talks." / "Routine meeting date; agenda has no surprises.").
+
+If an EXISTING story is given, update it with the new articles, keep facts that are still true, and fill what_changed.
 Return JSON only, in this shape:
-{"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_happened":"","why_it_matters":"","impact_company":"","impact_stock":"","if_you_hold":"","sentiment_note":"","bull_case":"","bear_case":"","analysts":""},"he":{"same 10 keys":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","source_url":""}]}`;
+{"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_changed":"","what_happened":"","why_it_matters":"","key_numbers":[{"value":"","what":""}],"impact_company":"","impact_stock":"","bull_case":"","bear_case":"","analysts":"","what_to_watch":"","unknowns":"","label_reason":"","importance_reason":""},"he":{"same keys, Hebrew":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","source_url":""}]}`;
 
 // Backup dedupe: join an existing story when the headlines share most of their important words.
 function closestStory(topic, recent, arts) {
@@ -183,7 +188,9 @@ const titleKey = (t) => String(t || '').toLowerCase().replace(/&#?[a-z0-9]+;/g, 
   .replace(/\s+[-|–—]\s+[^-|–—]+$/, '').replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60); // same start = same article
 
 // ---------- checks (same as n8n "Validate & build row") ----------
-const KEYS = ['bottom_line', 'what_happened', 'why_it_matters', 'impact_company', 'impact_stock', 'if_you_hold', 'sentiment_note', 'bull_case', 'bear_case', 'analysts'];
+const REQUIRED = ['bottom_line', 'what_happened', 'why_it_matters', 'label_reason', 'importance_reason'];
+const OPTIONAL = ['what_changed', 'impact_company', 'impact_stock', 'bull_case', 'bear_case', 'analysts', 'what_to_watch', 'unknowns'];
+const FILLER = /^(not enough information|not relevant|n\/a|none|אין מספיק מידע|לא רלוונטי)\.?$/i;
 function validate(j, g) {
   if (j.error || !j.candidates) return { why: 'Gemini error: ' + JSON.stringify(j.error || j).slice(0, 200) };
   const text = answerText(j);
@@ -193,9 +200,15 @@ function validate(j, g) {
   for (const lang of ['en', 'he']) {
     const sec = s.sections && s.sections[lang];
     if (!sec) return { why: 'missing sections.' + lang };
-    for (const k of KEYS) if (typeof sec[k] !== 'string' || !sec[k].trim()) return { why: `missing ${lang}.${k}` };
+    for (const k of REQUIRED) if (typeof sec[k] !== 'string' || !sec[k].trim()) return { why: `missing ${lang}.${k}` };
+    for (const k of OPTIONAL) sec[k] = typeof sec[k] === 'string' && !FILLER.test(sec[k].trim()) ? sec[k].trim() : '';
+    sec.key_numbers = (Array.isArray(sec.key_numbers) ? sec.key_numbers : []).filter(n => n && n.value && n.what).slice(0, 4).map(n => ({ value: String(n.value), what: String(n.what) }));
   }
-  for (const k of KEYS) if (s.sections.en[k] === 'אין מספיק מידע') s.sections.en[k] = 'Not enough information';
+  if (/[\u0590-\u05FF]/.test(JSON.stringify(s.sections.en))) return { why: 'Hebrew inside English text' };
+  // a section exists in Hebrew only if it exists in English
+  for (const k of OPTIONAL) if (!s.sections.en[k]) s.sections.he[k] = '';
+  if (!s.sections.en.bull_case || !s.sections.en.bear_case) for (const l of ['en', 'he']) { s.sections[l].bull_case = ''; s.sections[l].bear_case = ''; }
+  if (!g.existing) for (const l of ['en', 'he']) s.sections[l].what_changed = '';
   if (!['official', 'report', 'rumor'].includes(s.label)) return { why: 'bad label' };
   if (!['positive', 'negative', 'neutral'].includes(s.sentiment)) return { why: 'bad sentiment' };
   const strength = Math.round(Number(s.sentiment_strength));
@@ -242,7 +255,7 @@ async function runTopic(topic, stats) {
     if (!existing) { existing = closestStory(topic, recent, arts); if (existing) log(`  joined by headline match: ${existing.headline && existing.headline.en}`); }
     const g = { articles: arts, importance, existing };
     log(`  group: importance ${importance}, ${arts.length} article(s), ${existing ? 'update' : 'new'}: ${arts[0].title.slice(0, 80)}`);
-    if (DRY) continue;
+    if (DRY && !(PREVIEW && stats.previews < 2)) continue;
 
     const wj = await gemini(CFG.write_model, {
       systemInstruction: { parts: [{ text: writerSystem(topic) }] },
@@ -255,10 +268,11 @@ async function runTopic(topic, stats) {
     stats.ai_calls++;
     const v = validate(wj, g);
     if (v.why) { log(`  SKIPPED story: ${v.why}`); stats.skipped++; continue; }
+    if (DRY) { stats.previews++; log('  PREVIEW (not saved): ' + JSON.stringify({ label: v.s.label, headline: v.s.headline.en, en: v.s.sections.en }, null, 1)); continue; }
 
     const now = new Date().toISOString();
     const merged = [...(existing ? existing.sources || [] : [])];
-    if (v.s.label === 'official' && !hasPrimarySource(topic, [...arts, ...merged])) { v.s.label = 'report'; log('  label official -> report (no primary source)'); }
+    if (v.s.label === 'official' && !hasPrimarySource(topic, [...arts, ...merged])) { v.s.label = 'report'; v.s.sections.en.label_reason = 'Reported by the media; no company or regulator source in our list yet.'; v.s.sections.he.label_reason = 'דווח בתקשורת; עדיין אין לנו מקור רשמי של החברה או של רגולטור.'; log('  label official -> report (no primary source)'); }
     for (const a of arts) if (!merged.some(m => m.url === a.url || titleKey(m.title) === titleKey(a.title))) merged.push({ url: a.url, title: a.title, publisher: a.publisher, published_at: a.published_at });
     let res;
     if (existing && existing.edited_by_admin) {
@@ -275,7 +289,7 @@ async function runTopic(topic, stats) {
 }
 
 // ---------- main ----------
-const stats = { topics: 0, articles: 0, ai_calls: 0, created: 0, updated: 0, skipped: 0 };
+const stats = { previews: 0, topics: 0, articles: 0, ai_calls: 0, created: 0, updated: 0, skipped: 0 };
 const { data: topics, error } = await sb.from('topics').select('*').eq('active', true).order('sort_order');
 if (error) { console.error(error); process.exit(1); }
 log(`Unhyped hourly run ${new Date().toISOString()}${DRY ? ' (DRY RUN: no writing, no saving)' : ''}`);

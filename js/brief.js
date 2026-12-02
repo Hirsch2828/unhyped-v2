@@ -55,8 +55,9 @@ export function openBrief({ topic, stories, next, timeAgo, onNext }) {
       const meta = el('div', 'brief-meta');
       meta.append(el('span', `patch patch-${st.label}`, LABELS[st.label] || st.label.toUpperCase()), el('span', 'brief-time', timeAgo(st.updated_at)));
       const meter = el('span', 'brief-meter');
-      meter.setAttribute('aria-label', T(`Importance ${st.importance} of 10`, `חשיבות ${st.importance} מתוך 10`));
-      for (let k = 0; k < 10; k++) meter.append(el('i', k < st.importance ? 'f' : ''));
+      const k3 = st.importance >= 8 ? 3 : st.importance >= 6 ? 2 : 1;
+      meter.setAttribute('aria-label', [T('Low importance', 'חשיבות נמוכה'), T('Medium importance', 'חשיבות בינונית'), T('High importance', 'חשיבות גבוהה')][k3 - 1]);
+      for (let k = 0; k < 3; k++) meter.append(el('i', k < k3 ? 'f' : ''));
       meta.append(meter);
       const n = el('div', 'brief-num', `${idx + 1}/${stories.length}`);
       const h = el('h2', 'brief-head', HE && st.headline.he ? st.headline.he : st.headline.en);

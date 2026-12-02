@@ -50,8 +50,9 @@ function header(center) {
 }
 function bars(n) {
   const w = el('span', 'imp');
-  w.setAttribute('aria-label', T(`Importance ${n} of 10`, `חשיבות ${n} מתוך 10`));
-  for (let i = 0; i < 10; i++) w.append(el('i', i < n ? 'f' : ''));
+  const k = n >= 8 ? 3 : n >= 6 ? 2 : 1; // High / Medium / Low
+  w.setAttribute('aria-label', [T('Low importance', 'חשיבות נמוכה'), T('Medium importance', 'חשיבות בינונית'), T('High importance', 'חשיבות גבוהה')][k - 1]);
+  for (let i = 0; i < 3; i++) w.append(el('i', i < k ? 'f' : ''));
   return w;
 }
 
@@ -391,11 +392,8 @@ async function section(prefs, slug) {
       btn.addEventListener('click', () => openBrief({ topic: t, stories: brief, next: nextT, timeAgo, onNext: s2 => goTopic(prefs, s2) }));
       block.append(btn);
     }
-    if (stories.length) {
-      const m = mood(stories);
-      const chip = el('span', `mood-chip mood-${m}`, T(`Mood ${m}`, `אווירה ${{ positive: 'חיובית', negative: 'שלילית', mixed: 'מעורבת' }[m]}`));
-      eyebrow.append(chip);
-    } else delete document.body.dataset.mood;
+    if (stories.length) mood(stories); // background tint only; no "Mood" chip (it told readers nothing)
+    else delete document.body.dataset.mood;
     const isNew = s => !base || s.updated_at > base || (!isRead(s.id) && Date.now() - new Date(s.updated_at) < 864e5);
     const fresh = stories.filter(isNew);
     const older = stories.filter(s => !isNew(s));
