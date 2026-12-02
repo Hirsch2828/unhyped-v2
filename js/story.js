@@ -256,3 +256,15 @@ if (!id) location.replace(topic ? `/?topic=${encodeURIComponent(topic)}` : '/');
   console.error(err);
   status.textContent = T('Could not load. Try again in a minute.', 'לא הצלחנו לטעון. נסו שוב בעוד דקה.');
 });
+
+// iOS-style back: swipe right from the left edge (left from the right edge in Hebrew)
+(() => {
+  let x0 = null, y0 = 0;
+  addEventListener('touchstart', e => { const t = e.touches[0]; const edge = document.dir === 'rtl' ? innerWidth - t.clientX : t.clientX; x0 = edge < 24 ? t.clientX : null; y0 = t.clientY; }, { passive: true });
+  addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const t = e.changedTouches[0], dx = (t.clientX - x0) * (document.dir === 'rtl' ? -1 : 1);
+    x0 = null;
+    if (dx > 80 && Math.abs(t.clientY - y0) < 60) document.getElementById('back')?.click();
+  }, { passive: true });
+})();

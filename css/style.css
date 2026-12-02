@@ -567,3 +567,56 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 .icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; color: var(--ink2); cursor: pointer; }
 @media (hover: hover) { .icon-btn:hover { background: var(--chip); } }
+
+/* ===== iOS polish (Apple HIG): system type, filled selected tab, iOS motion curve, hairlines ===== */
+:root {
+  /* SF Pro on Apple devices (has Hebrew), Heebo elsewhere. Labels and numbers use SF with tabular digits
+     instead of a monospace costume. */
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Heebo', system-ui, sans-serif;
+  --mono: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Heebo', system-ui, sans-serif;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1); /* the iOS sheet / navigation curve */
+  --hair: 1px;
+}
+@media (min-resolution: 2dppx) { :root { --hair: 0.5px; } }
+body, [dir="rtl"] body { font-family: var(--sans); letter-spacing: -0.01em; }
+.brief-go, .brief-done, .lang-btn, .more-sources { font-family: var(--sans); }
+
+/* small labels: Apple-style section headers (13pt, light tracking), digits line up */
+.eyebrow, .h2, .time, .count, .chart-status, .chart-axis, .catchup-text span, .brief-title, .brief-time, .source-link span:last-child {
+  font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.eyebrow, .h2 { font-size: 13px; font-weight: 500; }
+.time { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.patch { font-family: var(--sans); font-weight: 600; letter-spacing: 0.04em; }
+.price, .change, .kn b, .island-text { font-family: var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+/* headings follow the iOS type ramp: Large Title 34 bold, Title 2 22, Headline 17 semibold */
+.topic-name { letter-spacing: -0.03em; }
+.story-title { letter-spacing: -0.03em; }
+.card-title { font-weight: 650; letter-spacing: -0.02em; }
+
+/* hairline separators, like UIKit */
+.section + .section { border-top-width: var(--hair); }
+.glass, .chrome, .bottom-nav, .theme-btn, .glass-btn, .story-card { border-width: var(--hair); }
+
+/* tab bar: selected tab = tinted + filled symbol (HIG: tab bars prefer the fill variant), no pill */
+.bottom-nav a { font-size: 10px; font-weight: 500; letter-spacing: 0.01em; }
+.bottom-nav a.active { background: none; color: var(--accent, var(--ink)); }
+.bottom-nav a.active svg { color: inherit; }
+.bottom-nav a.active svg path, .bottom-nav a.active svg rect { fill: currentColor; }
+
+/* press feedback: iOS dims and shrinks a touch, springs back */
+.story-card, .catchup, .pick, .btn-primary, .act { transition: transform 0.35s var(--ease), opacity 0.2s var(--ease), background-color 0.3s var(--ease); }
+.story-card:active, .catchup:active, .pick:active, .btn-primary:active { transform: scale(0.985); opacity: 0.86; transition-duration: 0.08s; }
+
+/* sheets: iOS grabber + softer dimming */
+.sheet { border-radius: 14px 14px 0 0; }
+.sheet-grab { width: 36px; height: 5px; border-radius: 2.5px; }
+
+/* story sections read like an inset grouped list */
+.section summary { font-size: 17px; font-weight: 500; letter-spacing: -0.02em; }
+.section summary::after { width: 7px; height: 7px; border-width: 0 2px 2px 0; opacity: 0.55; }
+
+/* browser surfaces */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-touch-callout: none; overscroll-behavior-y: none; }
+input, textarea { -webkit-touch-callout: default; }
