@@ -1,9 +1,7 @@
 name: Story update (every hour)
 
-# Every hour at :07 UTC, Tesla and Nvidia only (fits the Gemini free daily limit). GitHub can start a few minutes late. Also runnable by hand from the Actions tab.
+# Started every hour at :07 by the n8n workflow "Unhyped - hourly engine start" (GitHub's own schedule never fired). Tesla and Nvidia only. Also runnable by hand from the Actions tab.
 on:
-  schedule:
-    - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
