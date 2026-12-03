@@ -21,10 +21,21 @@ const log = (...a) => console.log(...a);
 // ---------- Gemini: retry up to 5 times, 5s apart; wait 4s between calls (same as n8n) ----------
 let lastCall = 0;
 let quotaOut = false; // daily free quota used up: stop asking for the rest of this run
+// Backup models: if one is overloaded (503) or out of free quota, try the next one.
+const FALLBACK = ['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 async function gemini(model, request) {
+  let res;
+  for (const m of [model, ...FALLBACK.filter(x => x !== model)]) {
+    res = await geminiOne(m, request);
+    if (!res.error) return res;
+    log(`  ${m} failed (${typeof res.error === 'string' ? res.error : JSON.stringify(res.error).slice(0, 80)}), trying next model`);
+  }
+  return res;
+}
+async function geminiOne(model, request) {
   if (quotaOut && model === CFG.write_model) return { error: 'daily quota used up (skipped)' };
   let q429 = 0;
-  for (let attempt = 1; attempt <= 5; attempt++) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
     const wait = lastCall + 4000 - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
@@ -45,7 +56,7 @@ async function gemini(model, request) {
     }
     await sleep(5000);
   }
-  return { error: 'gave up after 5 tries' };
+  return { error: 'gave up after 3 tries' };
 }
 const answerText = (j) => ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
   .filter(p => !p.thought && p.text).map(p => p.text).join('').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
@@ -300,7 +311,7 @@ async function runTopic(topic, stats) {
   });
   stats.ai_calls++;
   let parsed;
-  try { parsed = JSON.parse(answerText(fj)); } catch { log('  SKIPPED topic: filter answer unreadable'); return; }
+  try { parsed = JSON.parse(answerText(fj)); } catch { log('  SKIPPED topic: filter answer unreadable'); stats.skipped++; return; }
 
   const byId = new Map(articles.map(a => [a.id, a]));
   const recentById = new Map(recent.map(s => [s.id, s]));
