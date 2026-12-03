@@ -22,7 +22,7 @@ const log = (...a) => console.log(...a);
 let lastCall = 0;
 let quotaOut = false; // daily free quota used up: stop asking for the rest of this run
 // Backup models: if one is overloaded (503) or out of free quota, try the next one.
-const FALLBACK = ['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const FALLBACK = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
 async function gemini(model, request) {
   let res;
   for (const m of [model, ...FALLBACK.filter(x => x !== model)]) {
