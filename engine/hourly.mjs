@@ -420,3 +420,10 @@ if (!DRY && process.env.SITE_URL && process.env.ALERTS_SECRET && stats.created +
     log(`alerts: ${r.status} ${(await r.text()).slice(0, 120)}`);
   } catch (e) { log(`alerts failed: ${e.message}`); }
 }
+
+// Fail loudly: stories were found but none could be written (Gemini quota/overload etc.).
+// A failed run makes GitHub email the owner, instead of a silent "success".
+if (!DRY && stats.skipped > 0 && stats.created + stats.updated === 0) {
+  console.error(`FAILED: ${stats.skipped} stories skipped and nothing written. Check the SKIPPED lines above.`);
+  process.exit(1);
+}
