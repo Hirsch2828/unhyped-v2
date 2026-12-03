@@ -8,7 +8,7 @@
 // ONLY=<topic slug>, SITE_URL + ALERTS_SECRET (then it asks the site to send email alerts at the end).
 import { createClient } from '@supabase/supabase-js';
 
-const CFG = { filter_model: 'gemini-3.1-flash-lite', write_model: 'gemini-3.5-flash', hours_back: 6, max_articles: 30, min_importance: 5 };
+const CFG = { filter_model: 'gemini-3.1-flash-lite', write_model: 'gemini-3.1-flash-lite', hours_back: 6, max_articles: 30, min_importance: 5 };
 const DRY = process.env.DRY_RUN === '1';
 const ONLY = process.env.ONLY || '';
 const PREVIEW = process.env.PREVIEW_WRITE === '1'; // with DRY_RUN: write up to 2 stories and print them, save nothing
