@@ -9,6 +9,7 @@ import { priceChart } from './chart.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
 import { signedIn, pull, accountBox, pendingToast, openSheet, accountEmail } from './account.js';
+import { fill, strong } from './highlight.js';
 import { welcome, welcomed, briefOffer } from './welcome.js';
 
 const app = document.getElementById('app');
@@ -298,7 +299,7 @@ function storyCard(s, lead) {
   const n = (s.sources || []).length;
   meta.append(patch(s.label), el('span', 'time', `${n === 1 ? T('1 source · ', 'מקור אחד · ') : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
   if (isRead(s.id)) { const o = el('span', 'opened', T('Opened', 'נפתח')); o.insertAdjacentHTML('afterbegin', '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'); meta.append(o); }
-  a.append(meta, el('h3', 'card-title', pick(s.headline)), el('p', 'card-text clamp2', (HE && s.bottom_line_he) || s.bottom_line || ''));
+  a.append(meta, el('h3', 'card-title', pick(s.headline)), fill(el('p', 'card-text clamp2'), (HE && s.bottom_line_he) || s.bottom_line || '', strong(s.importance)));
   return a;
 }
 
