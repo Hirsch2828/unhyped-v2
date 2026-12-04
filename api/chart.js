@@ -1,9 +1,9 @@
-// GET /api/chart?symbol=NVDA -> today's price line (5-minute points). When the market is closed,
+// GET /api/chart?symbol=NVDA -> today's price line (1-minute points). When the market is closed,
 // it returns the last trading session. Source: Yahoo Finance public chart endpoint (no key).
 // { symbol, points: [[ms, price]], prev_close, open, last, state: 'open'|'pre'|'post'|'closed', start, end }
 const SYMBOL = /^[A-Z.]{1,10}(-USD)?$/;
 // Range buttons like Yahoo Finance: 1D 5D 1M 6M 1Y 5Y -> Yahoo range + point spacing
-const RANGES = { '1d': '5m', '5d': '15m', '1mo': '60m', '6mo': '1d', '1y': '1d', '5y': '1wk' };
+const RANGES = { '1d': '1m', '5d': '5m', '1mo': '30m', '6mo': '1h', '1y': '1h', '5y': '1d' }; // dense points so it reads like a real chart
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
