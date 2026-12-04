@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase.js';
+import { readBody } from '../lib/body.js';
 
 // Admin API. Every call needs the admin's Supabase login token (Authorization: Bearer <token>)
 // and the user must be ADMIN_USER_ID (set in Vercel). Everyone else gets 401/403.
@@ -60,7 +61,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-    const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const b = readBody(req);
     if (!UUID.test(b.id || '')) return res.status(400).json({ error: 'Bad id' });
 
     if (b.action === 'hide' || b.action === 'unhide') {
@@ -97,6 +98,7 @@ export default async function handler(req, res) {
 
     return res.status(400).json({ error: 'Unknown action' });
   } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: 'Bad request' });
     console.error('admin failed', err);
     return res.status(500).json({ error: 'Something went wrong' });
   }

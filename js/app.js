@@ -32,6 +32,15 @@ function el(tag, cls, text) {
   return e;
 }
 function patch(label) { return el('span', `patch patch-${label}`, LABELS[label] || label.toUpperCase()); }
+// bottom nav: the active page is styled and announced (aria-current) the same way
+function markNav(tab) {
+  document.querySelectorAll('#nav a').forEach(a => {
+    const on = a.dataset.tab === tab;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+
 async function getJSON(url, tries = 2) {
   for (let i = 1; ; i++) {
     try {
@@ -77,7 +86,9 @@ function pickTopics(prefs) {
   input.type = 'search'; input.autocapitalize = 'characters'; input.placeholder = T('Ticker or company: TSLA, AAPL, QQQ', 'מניה או חברה: TSLA, AAPL, QQQ'); input.setAttribute('aria-label', input.placeholder);
   search.append(input);
 
-  const list = el('ul', 'pick-list');
+  const list = el('div', 'pick-list');
+  list.setAttribute('role', 'group');
+  list.setAttribute('aria-label', T('Tickers and topics', 'מניות ונושאים'));
   const count = el('p', 'count');
   const go = el('button', 'btn-primary', T('Continue →', 'המשך ←'));
 
@@ -93,7 +104,7 @@ function pickTopics(prefs) {
   }
   function addRow(t, onTap) {
     registerTickers([t]);
-    const li = el('li', 'pick');
+    const li = el('div', 'pick');
     li.dataset.slug = t.slug;
     li.tabIndex = 0;
     li.setAttribute('role', 'checkbox');
@@ -413,18 +424,20 @@ function goTopic(prefs, s) {
 async function section(prefs, slug) {
   CURRENT = { prefs, slug };
   nav.hidden = false;
-  nav.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'home'));
+  markNav('home');
   const t = topicBySlug(slug);
   document.body.style.setProperty('--accent', `var(--${slug}, var(--ink))`);
 
   // tabs: same order, same place, every time
-  const tabs = el('div', 'seg');
-  tabs.setAttribute('role', 'tablist');
+  // these switch pages, so they are links-like buttons with aria-current (not a tablist)
+  const tabs = el('nav', 'seg');
+  tabs.setAttribute('aria-label', T('Your tickers', 'המניות שלך'));
   for (const s of prefs.topics) {
     const tt = topicBySlug(s), full = topicName(tt) || s;
     const b = el('button', 'tab', tt && tt.ticker ? tt.ticker : full); // traders read tickers
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', s === slug);
+    b.type = 'button';
+    if (s === slug) b.setAttribute('aria-current', 'page');
+    if (tt && tt.ticker && full !== tt.ticker) b.setAttribute('aria-label', `${tt.ticker}, ${full}`);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
     b.addEventListener('click', () => { if (s !== slug) goTopic(prefs, s); });
     tabs.append(b);
@@ -454,7 +467,7 @@ async function section(prefs, slug) {
   block.append(eyebrow, titleRow, rangeSlot);
   app.replaceChildren(chrome, block, body);
   window.scrollTo(0, 0);
-  tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  tabs.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   const chartP = stockParts(t, quoteSlot, rangeSlot).catch(err => { console.warn('no price', err.message); return null; });
 
@@ -692,7 +705,7 @@ function waitingFor() {
 function savedScreen() {
   CURRENT = null;
   nav.hidden = false;
-  nav.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'saved'));
+  markNav('saved');
   document.body.style.removeProperty('--accent');
   delete document.body.dataset.mood;
   const chrome = el('div', 'chrome');

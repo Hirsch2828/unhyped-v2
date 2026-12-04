@@ -1,13 +1,13 @@
 /* Unhyped design v4: "liquid glass newsroom" + Dynamic Island, depth and a mood sky.
    Light and dark. Follows the phone unless the user picks one (data-theme on <html>). */
 :root {
-  --bg: #F2F1EC; --surface: #FFFFFF; --ink: #0E1216; --ink2: #5A646E; --ink3: #6B747D;
+  --bg: #F2F1EC; --surface: #FFFFFF; --ink: #0E1216; --ink2: #5A646E; --ink3: #626B74;
   --line: rgba(14, 18, 22, 0.08); --chip: rgba(14, 18, 22, 0.05);
   --glass: rgba(250, 249, 245, 0.78); --glass-hi: rgba(255, 255, 255, 0.55); --glass-edge: rgba(255, 255, 255, 0.9); --glass-line: rgba(14, 18, 22, 0.08);
   --shadow: 0 1px 2px rgba(14, 18, 22, 0.04), 0 12px 32px -16px rgba(14, 18, 22, 0.18);
   --hero-ink: #FFFFFF; --hero-base: #0E1216; --on-accent: #FFFFFF;
   --tesla: #3A4A5C; --nvidia: #5E9A00; --ai: #2F95C9; --arsenal: #8E2344; --robotics: #C98F0E;
-  --official: #245984; --report: #9A6F00; --rumor: #B42327; --up: #1F7A4D; --down: #B42327;
+  --official: #245984; --report: #7A5900; --rumor: #B42327; --up: #1F7A4D; --down: #B42327;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --r-sm: 8px; --r-md: 14px; --r-lg: 22px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -96,9 +96,9 @@ h1 { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -1.1p
 .seg::-webkit-scrollbar { display: none; }
 .tab { flex: 1 0 auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 11px; background: none; cursor: pointer;
   font-weight: 600; font-size: 13px; color: var(--ink2); white-space: nowrap; transition: background 0.25s var(--ease), color 0.25s var(--ease); }
-.tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 4px 12px -6px rgba(0,0,0,0.18), 0 0 0 0.5px var(--glass-line); }
-@media (hover: hover) { .tab:not([aria-selected="true"]):hover { color: var(--ink); } }
-.tab[aria-selected="true"]::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 7px; vertical-align: 1px; }
+.tab[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 4px 12px -6px rgba(0,0,0,0.18), 0 0 0 0.5px var(--glass-line); }
+@media (hover: hover) { .tab:not([aria-current="page"]):hover { color: var(--ink); } }
+.tab[aria-current="page"]::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-inline-end: 7px; vertical-align: 1px; }
 
 /* topic header */
 .topic-block { padding: 22px 4px 8px; }
@@ -534,7 +534,7 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 @media (hover: hover) { .icon-btn:hover { background: var(--chip); } }
 
 /* ticker-first: quick picks, ticker labels, "+" tab */
-.pick-ticker { margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--ink3); letter-spacing: 0.04em; }
+.pick-ticker { unicode-bidi: isolate; margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--ink3); letter-spacing: 0.04em; }
 .tab-add { flex: 0 0 44px; display: grid; place-items: center; padding: 0; font-size: 22px; font-weight: 400; color: var(--ink2); text-decoration: none; }
 
 /* header: plain "Updated 3h ago" in place of the island */
@@ -739,7 +739,10 @@ html[dir="rtl"] .sheet-input { text-align: right; }
   #view .bottom-line p { font-size: 21px; line-height: 32px; max-width: 70ch; }
   #view .kn-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
   #view .kn b { font-size: 26px; line-height: 32px; }
-  #view .section-body p, #view .milestone p, #view .changed p { max-width: 80ch; }
+  #view .section-body p, #view .milestone p, #view .changed p { max-width: 75ch; }
+  /* long lines are hard to read: wide boxes, but text stays at a comfortable measure */
+  #view .story-head > p, #view .importance p { max-width: 75ch; }
+  .app:has(> .topic-block) .story-card .card-text { max-width: 80ch; }
 }
 
 /* ---------- highlights (6+ stories): marker on key numbers, green up, red down ---------- */
@@ -755,8 +758,10 @@ mark.hl-down { color: var(--down); background: color-mix(in srgb, var(--down) 13
 .story-card.lead mark.hl-down { color: #FF9A9D; background: rgba(255, 90, 95, 0.2); }
 /* each box gets its own small signal, so the page is not one grey wall */
 .hl-on .bottom-line .eyebrow { color: var(--accent); filter: saturate(1.3); }
-.hl-on .changed { border-left: 4px solid #E0A800; }
-.hl-on .changed .eyebrow { color: #B88A00; }
+.hl-on .changed { border-inline-start: 4px solid #E0A800; }
+.hl-on .changed .eyebrow { color: #8A6500; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hl-on .changed .eyebrow { color: #F0C24B; } }
+:root[data-theme="dark"] .hl-on .changed .eyebrow { color: #F0C24B; }
 .hl-on .key-numbers .eyebrow, .hl-on .milestone-head .eyebrow { color: var(--accent); }
 .hl-on .kn b { color: var(--ink); }
 .hl-on .kn-key b { box-shadow: inset 0 -0.38em 0 var(--marker); display: inline-block; padding: 0 2px; }

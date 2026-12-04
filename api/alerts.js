@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { supabase } from '../lib/supabase.js';
 
 // POST /api/alerts  (called by n8n at the end of every hourly run, header x-alerts-secret)
@@ -6,12 +7,14 @@ import { supabase } from '../lib/supabase.js';
 // (one email a day, sent by a separate daily job), so it gets nothing here; "off" gets nothing.
 // Needs Vercel env: RESEND_API_KEY, ALERTS_SECRET, ALERTS_FROM (e.g. "Unhyped <alerts@yourdomain>").
 const SITE = 'https://unhyped-v2.vercel.app';
+// constant-time compare, so the secret can't be guessed one character at a time
+const sameSecret = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && timingSafeEqual(x, y); };
 const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!process.env.ALERTS_SECRET || req.headers['x-alerts-secret'] !== process.env.ALERTS_SECRET) return res.status(401).json({ error: 'Unauthorized' });
+  if (!process.env.ALERTS_SECRET || !sameSecret(req.headers['x-alerts-secret'], process.env.ALERTS_SECRET)) return res.status(401).json({ error: 'Unauthorized' });
   if (!process.env.RESEND_API_KEY || !process.env.ALERTS_FROM) return res.status(200).json({ ok: true, skipped: 'email not set up yet' });
 
   try {
@@ -48,7 +51,7 @@ export default async function handler(req, res) {
       }).join('');
       const html = `<div dir="${he ? 'rtl' : 'ltr'}" style="background:#F2F1EC;padding:24px"><table style="max-width:520px;margin:0 auto;background:#fff;border-radius:18px;padding:8px 24px" width="100%">
         <tr><td style="padding:16px 0 4px;font:800 22px system-ui;color:#0E1216">unhyped<span style="color:#34C759">.</span></td></tr>${items}
-        <tr><td style="padding:18px 0;font:13px system-ui;color:#8D959D">${he ? 'קיבלת את זה כי ביקשת התראות.' : 'You get this because you asked for alerts.'} <a href="${SITE}/api/subscribe?unsub=${sub.token}" style="color:#8D959D">${he ? 'הסרה' : 'Unsubscribe'}</a></td></tr></table></div>`;
+        <tr><td style="padding:18px 0;font:13px system-ui;color:#8D959D">${he ? 'קיבלת את זה כי ביקשת התראות.' : 'You get this because you asked for alerts.'} <a href="${SITE}/api/subscribe?unsub=${encodeURIComponent(sub.token)}" style="color:#8D959D">${he ? 'הסרה' : 'Unsubscribe'}</a></td></tr></table></div>`;
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },

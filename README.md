@@ -9,3 +9,13 @@ Personal news, no hype. Spec: see the numbered files in the parent folder (1–1
 
 ## Milestone 3
 First visit: pick topics, then default topic and alerts (saved in localStorage). Section screen with tabs, "Since your last visit", stock card (api/quote.js, needs FINNHUB_API_KEY in Vercel).
+
+## Security headers
+`vercel.json` sets the security headers, including a Content-Security-Policy. The small theme script in the
+`<head>` of index.html, story.html and admin.html is allowed by its sha256 hash: if you change that script,
+update the hash in `vercel.json` (or the page loses its saved light/dark theme on load). A new outside
+service (a script, font or API host) also has to be added to the policy.
+
+## Claude Code skills
+`.claude/skills/` holds the project's skills for Claude Code (design, accessibility, Hebrew/RTL, Supabase,
+n8n, testing and more). They are not deployed (`.vercelignore`).

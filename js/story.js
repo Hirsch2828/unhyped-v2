@@ -162,10 +162,13 @@ async function showStory(id) {
   const src = el('section', 'sources');
   const srcList = el('div', 'source-list');
   src.append(el('div', 'eyebrow', T('Sources', 'מקורות')), srcList);
+  // feeds are outside input: only real web links become clickable (never javascript: or data:)
+  const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : null; } catch { return null; } };
+  story.sources = (story.sources || []).filter(s => s && safeUrl(s.url));
   story.sources.forEach((s, i) => {
     const a = el('a', 'source-link');
     a.append(el('span', '', `${s.publisher || T('Source', 'מקור')}: ${s.title || s.url}`), el('span', '', '↗'));
-    a.href = s.url;
+    a.href = safeUrl(s.url);
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     if (i >= 3) a.hidden = true; // first 3 visible, the rest behind a button
@@ -278,7 +281,7 @@ async function nextStory(story) {
     a.href = `story.html?id=${nxt.id}`;
     const m = el('div', 'meta');
     m.append(patch(nxt.label), el('span', 'time', timeAgo(nxt.updated_at)));
-    a.append(m, el('h3', 'card-title', pick(nxt.headline)), fill(el('p', 'card-text clamp2'), (HE && nxt.bottom_line_he) || nxt.bottom_line || '', strong(nxt.importance)));
+    a.append(m, el('h2', 'card-title', pick(nxt.headline)), fill(el('p', 'card-text clamp2'), (HE && nxt.bottom_line_he) || nxt.bottom_line || '', strong(nxt.importance)));
     wrap.append(el('div', 'eyebrow', T(`Up next in ${topicName(story.topics)}`, `הבא ב${topicName(story.topics)}`)), a);
     view.append(wrap);
   } catch (err) { console.warn('no next story', err.message); }

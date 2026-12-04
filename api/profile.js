@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase.js';
+import { readBody } from '../lib/body.js';
 
 // The signed-in user's own profile. Every call needs the user's login token
 // (Authorization: Bearer <token>). A user can only ever read or change their own row.
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const b = readBody(req);
       const row = { user_id: user.id, updated_at: new Date().toISOString() };
       if (Array.isArray(b.topics)) row.topics = [...new Set(b.topics.filter(t => SLUG.test(t)))].slice(0, 10);
       if (b.default_topic === null || SLUG.test(b.default_topic || '')) row.default_topic = b.default_topic || null;
@@ -81,6 +82,7 @@ export default async function handler(req, res) {
 
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: 'Bad request' });
     console.error('profile failed', err);
     return res.status(500).json({ error: 'Something went wrong' });
   }

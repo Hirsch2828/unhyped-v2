@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase.js';
+import { readBody } from '../lib/body.js';
 
 // "+ Add topic": someone types anything ("apple", "real madrid").
 // GET  ?q=apple          -> { existing: [topics already in the app], suggestions: [{ name, ticker }] } (max 3)
@@ -65,7 +66,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const b = readBody(req);
       const name = clean(b.name);
       const ticker = b.ticker && TICKER.test(b.ticker) ? b.ticker : null;
       const slug = slugify(name);
@@ -95,6 +96,7 @@ export default async function handler(req, res) {
 
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: 'Bad request' });
     console.error('topic-suggest failed', err);
     return res.status(500).json({ error: 'Something went wrong' });
   }
