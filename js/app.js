@@ -297,6 +297,7 @@ function storyCard(s, lead) {
   const meta = el('div', 'meta');
   const n = (s.sources || []).length;
   meta.append(patch(s.label), el('span', 'time', `${n === 1 ? T('1 source · ', 'מקור אחד · ') : ''}${timeAgo(s.updated_at)}`), bars(s.importance || 0));
+  if (isRead(s.id)) { const o = el('span', 'opened', T('Opened', 'נפתח')); o.insertAdjacentHTML('afterbegin', '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'); meta.append(o); }
   a.append(meta, el('h3', 'card-title', pick(s.headline)), el('p', 'card-text clamp2', (HE && s.bottom_line_he) || s.bottom_line || ''));
   return a;
 }
@@ -451,7 +452,6 @@ async function section(prefs, slug) {
   const block = el('div', 'topic-block');
   block.append(eyebrow, titleRow, rangeSlot);
   app.replaceChildren(chrome, block, body);
-  const since = el('section', 'since'); app.insertBefore(since, block); sinceCard(prefs, since);
   window.scrollTo(0, 0);
   tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
@@ -493,7 +493,7 @@ async function section(prefs, slug) {
       h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
       return h;
     };
-    const parts = [secHead(base ? T('Since your last visit', 'מאז הביקור האחרון') : T('Latest', 'אחרונות'), '')];
+    const parts = [secHead(T('Latest', 'אחרונות'), '')];
     if (fresh.length) {
       const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {

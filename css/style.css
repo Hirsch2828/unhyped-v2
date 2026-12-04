@@ -286,7 +286,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible, .pick:focus-visibl
 /* ---------- v4: read + saved state on cards ---------- */
 .story-card.read:not(.lead) .card-title { color: var(--ink2); }
 .saved-list .story-card.read .card-title { color: var(--ink); }
-.story-card.read:not(.lead) .meta::after { content: 'Read'; order: 2; font: 500 10.5px/1 var(--mono); letter-spacing: 0.6px; text-transform: uppercase; color: var(--ink3); }
 .story-card.read .imp { order: 3; }
 .story-card.saved:not(.lead)::after { content: ''; position: absolute; top: -1px; right: 22px; width: 12px; height: 16px; z-index: 2;
   background: var(--accent, var(--ink)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
@@ -433,7 +432,6 @@ html.brief-open, html.brief-open body { overflow: hidden; }
 [dir="rtl"] .story-card.saved:not(.lead)::after { right: auto; left: 22px; }
 [dir="rtl"] .eyebrow, [dir="rtl"] .time, [dir="rtl"] .h2 { letter-spacing: 0; }
 [dir="rtl"] .catchup { text-align: right; background: linear-gradient(260deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface) 70%); }
-[dir="rtl"] .story-card.read:not(.lead) .meta::after { content: "נקרא"; }
 .chart, .price, .change, .range { direction: ltr; }
 .swipe-under { direction: ltr; }
 
@@ -715,3 +713,27 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 @keyframes mk-ring { 0% { opacity: 1; transform: scale(0.9); } 100% { opacity: 0; transform: scale(1.25); } }
 @keyframes mk-tap { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.75); } }
 @media (prefers-reduced-motion: reduce) { .hot::after, .tap { animation: none; } }
+
+/* "Opened": stories you already opened */
+.opened { order: 2; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font: 600 10.5px/1 var(--mono); letter-spacing: 0.5px; text-transform: uppercase; color: #1F8A4C; background: color-mix(in srgb, #1F9D55 13%, transparent); }
+:root[data-theme="dark"] .opened { color: #5BD08C; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .opened { color: #5BD08C; } }
+.story-card.lead .opened { color: inherit; background: rgba(255,255,255,0.18); }
+
+/* ---------- computer layout ---------- */
+@media (min-width: 1024px) {
+  .app { max-width: 560px; }
+  /* ticker page: chart on the left (stays in view), stories on the right */
+  .app:has(> .topic-block) { max-width: 1240px; display: grid; grid-template-columns: minmax(360px, 420px) 1fr; column-gap: 48px; align-items: start; padding-left: 32px; padding-right: 32px; }
+  .app:has(> .topic-block) > .chrome { grid-column: 1 / -1; }
+  .app:has(> .topic-block) > .topic-block { position: sticky; top: 132px; }
+  .app:has(> .topic-block) > .section-list { min-width: 0; }
+  .story-card { cursor: pointer; }
+  /* story page: a comfortable reading column */
+  .app:has(> #view) { max-width: 760px; }
+  .app:has(> #view) #view { font-size: 17.5px; }
+}
+@media (min-width: 1280px) {
+  .app:has(> .topic-block) .story-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .app:has(> .topic-block) .story-list > .lead { grid-column: 1 / -1; }
+}
