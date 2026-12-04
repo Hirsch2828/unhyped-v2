@@ -3,6 +3,7 @@
 import { themeButton } from './theme.js';
 import { isSaved, toggleSave, markRead, tick, isTracked, toggleTrack } from './library.js';
 import { pull, signedIn } from './account.js';
+import { fill, strong, tone } from './highlight.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, langButton } from './i18n.js';
 const params = new URLSearchParams(location.search);
 document.getElementById('theme-slot').replaceWith(themeButton('glass-btn'));
@@ -69,6 +70,9 @@ async function showStory(id) {
   }
   for (const k in en) en[k] = tidy(en[k]);
   const headline = tidy(pick(story.headline));
+  const HL = strong(story.importance); // 6+ stories get highlighted numbers
+  const P = (text) => fill(el('p'), text, HL);
+  if (HL) document.body.classList.add('hl-on');
   document.title = `${headline} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
   const back = document.getElementById('back');
@@ -85,18 +89,18 @@ async function showStory(id) {
   const why = has(en.label_reason) ? el('p', 'label-reason', en.label_reason) : null;
 
   const bottom = el('section', 'bottom-line');
-  bottom.append(el('div', 'eyebrow', T('Bottom line', 'בשורה התחתונה')), el('p', '', en.bottom_line));
+  bottom.append(el('div', 'eyebrow', T('Bottom line', 'בשורה התחתונה')), P(en.bottom_line));
   // Why it matters sits right under the bottom line, named for the ticker
   if (has(en.why_it_matters)) {
     const w = el('div', 'why-box');
-    w.append(el('div', 'eyebrow', t.ticker ? T(`Why it matters for ${t.ticker}`, `למה זה חשוב ל-${t.ticker}`) : T('Why it matters', 'למה זה חשוב')), el('p', '', en.why_it_matters));
+    w.append(el('div', 'eyebrow', t.ticker ? T(`Why it matters for ${t.ticker}`, `למה זה חשוב ל-${t.ticker}`) : T('Why it matters', 'למה זה חשוב')), P(en.why_it_matters));
     bottom.append(w);
   }
 
   const extras = [];
   if (has(en.what_changed)) {
     const c = el('section', 'changed');
-    c.append(el('div', 'eyebrow', T('What changed', 'מה השתנה')), el('p', '', en.what_changed));
+    c.append(el('div', 'eyebrow', T('What changed', 'מה השתנה')), P(en.what_changed));
     extras.push(c);
   }
   const nums = Array.isArray(en.key_numbers) ? en.key_numbers.filter(x => x && x.value) : [];
@@ -104,7 +108,7 @@ async function showStory(id) {
     const box = el('section', 'key-numbers');
     box.append(el('div', 'eyebrow', T('Key numbers', 'מספרים חשובים')));
     const grid = el('div', 'kn-grid');
-    for (const n of nums) { const cell = el('div', 'kn'); cell.append(el('b', '', n.value), el('span', '', n.what)); grid.append(cell); }
+    for (const n of nums) { const cell = el('div', `kn kn-${tone(n.value, n.what)}`); cell.append(el('b', '', n.value), el('span', '', n.what)); grid.append(cell); }
     box.append(grid);
     extras.push(box);
   }
@@ -115,7 +119,7 @@ async function showStory(id) {
   const impHead = el('div', 'imp-head');
   impHead.append(meter, el('b', '', tl));
   imp.append(impHead);
-  if (has(en.importance_reason)) imp.append(el('p', '', en.importance_reason));
+  if (has(en.importance_reason)) imp.append(P(en.importance_reason));
   extras.push(imp);
 
   // Next milestone: the first point of "What to watch next", with a button to track it
@@ -135,7 +139,7 @@ async function showStory(id) {
       toast(on ? T('Tracking. You’ll see the result in Saved → Waiting for.', 'במעקב. התוצאה תופיע בשמורים ← מחכים ל.') : T('Stopped tracking', 'הפסקנו לעקוב'));
     });
     top.append(btn);
-    ms.append(top, el('p', '', what));
+    ms.append(top, P(what));
     extras.push(ms);
   }
 
@@ -157,8 +161,8 @@ async function showStory(id) {
     d.append(sum);
     const body = el('div', 'section-body');
     if (key === 'bull_bear') {
-      const bull = el('p'); bull.append(el('span', 'label-inline', T('BULL', 'שורי')), en.bull_case);
-      const bear = el('p'); bear.append(el('span', 'label-inline', T('BEAR', 'דובי')), en.bear_case);
+      const bull = P(en.bull_case); bull.prepend(el('span', 'label-inline', T('BULL', 'שורי')));
+      const bear = P(en.bear_case); bear.prepend(el('span', 'label-inline', T('BEAR', 'דובי')));
       body.append(bull, bear);
     } else if (key === 'claims') {
       const ul = el('ul', 'list-claims');
@@ -178,7 +182,7 @@ async function showStory(id) {
       body.append(ul);
     } else {
       if (key === 'impact_stock' && t.kind === 'public_company') body.append(moveTag(story.sections.stock_move, t));
-      body.append(el('p', '', en[key]));
+      body.append(P(en[key]));
     }
     d.append(body);
     parts.append(d);
@@ -324,7 +328,7 @@ async function nextStory(story) {
     a.href = `story.html?id=${nxt.id}`;
     const m = el('div', 'meta');
     m.append(patch(nxt.label), el('span', 'time', timeAgo(nxt.updated_at)));
-    a.append(m, el('h3', 'card-title', pick(nxt.headline)), el('p', 'card-text clamp2', (HE && nxt.bottom_line_he) || nxt.bottom_line || ''));
+    a.append(m, el('h3', 'card-title', pick(nxt.headline)), fill(el('p', 'card-text clamp2'), (HE && nxt.bottom_line_he) || nxt.bottom_line || '', strong(nxt.importance)));
     wrap.append(el('div', 'eyebrow', T(`Up next in ${topicName(story.topics)}`, `הבא ב${topicName(story.topics)}`)), a);
     view.append(wrap);
   } catch (err) { console.warn('no next story', err.message); }
