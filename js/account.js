@@ -42,7 +42,7 @@ async function api(method, body) {
 
 function localState() {
   const p = get(PREFS, null) || {};
-  return { topics: p.topics || [], default_topic: p.default || null, notify: p.notify || 'important', lang: LANG, saved: get(SAVED, []) };
+  return { topics: p.topics || [], default_topic: p.default || null, notify: p.notify || 'off', lang: LANG, saved: get(SAVED, []) };
 }
 
 // Join two saved lists by story id, newest save first.

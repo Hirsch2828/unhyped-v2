@@ -132,10 +132,13 @@ function storyRow(s) {
     el('span', 'admin-pill', `${s.importance}/10`),
     el('span', 'admin-pill', `${(s.sources || []).length} source${(s.sources || []).length === 1 ? '' : 's'}`),
     el('span', 'admin-time', ago(s.updated_at)));
-  if (s.hidden) meta.append(el('span', 'admin-pill warn', 'Hidden'));
+  const review = s.sections && s.sections.review;
+  if (s.hidden) meta.append(el('span', 'admin-pill warn', review ? 'Held for review' : 'Hidden'));
+  else if (review) meta.append(el('span', 'admin-pill', 'Cleared'));
   if (s.edited_by_admin) meta.append(el('span', 'admin-pill', 'Edited'));
   const h = el('h3', 'admin-title', s.headline.en);
   const bl = el('p', 'admin-text', (s.sections && s.sections.en && s.sections.en.bottom_line) || '');
+  if (review && s.hidden) bl.prepend(el('b', 'admin-review', `Why held: ${review.reason}. Read it, then Unhide to publish. `));
 
   const actions = el('div', 'admin-actions');
   const hide = el('button', 'admin-btn', s.hidden ? 'Unhide' : 'Hide');

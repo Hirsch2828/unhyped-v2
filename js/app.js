@@ -212,7 +212,7 @@ function setupFeed(prefs) {
   top.append(back, logo, el('span', 'top-spacer'));
 
   let def = prefs.topics.includes(prefs.default) ? prefs.default : prefs.topics[0];
-  let notify = prefs.notify || 'important';
+  let notify = prefs.notify || 'off';
 
   function group(name, legend, options, current, onPick) {
     const fs = el('fieldset', 'group');
@@ -243,13 +243,13 @@ function setupFeed(prefs) {
     const b = el('button', 'account-btn', T('Create a free account for alerts', 'פתיחת חשבון חינמי להתראות'));
     b.type = 'button';
     b.addEventListener('click', () => { save(); history.replaceState(null, '', `/?topic=${def}`); openSheet({ reason: 'alerts' }); });
-    alertBox.append(el('p', 'small', T('Email alerts need a free account, so they reach only you.', 'התראות במייל דורשות חשבון חינמי, כדי שיגיעו רק אליכם.')), b);
+    alertBox.append(el('p', 'small alert-status', T('Not active yet: as a guest, no email is sent. Create a free account to turn alerts on.', 'עדיין לא פעיל: כאורחים לא נשלח מייל. פתחו חשבון חינמי כדי להפעיל התראות.')), b);
   }
   const showEmail = () => { alertBox.hidden = notify === 'off'; note.hidden = notify === 'off'; };
   const g2 = group('notify', T('Email alerts', 'התראות במייל'), [
     ['off', T('Off', 'כבוי')],
     ['all', [T('Morning brief', 'תדריך בוקר'), T('Every morning before the open: what happened to your tickers, in 60 seconds.', 'כל בוקר לפני הפתיחה: מה קרה למניות שלך, ב-60 שניות.')]],
-    ['important', [T('Only what moves the stock', 'רק מה שמזיז את המניה'), T('Right away, only for stories rated 7 or higher.', 'מיד, רק על כתבות בדירוג 7 ומעלה.')]],
+    ['important', [T('High-importance alerts', 'התראות על חדשות חשובות'), T('Right away, only for stories rated 7 or higher out of 10.', 'מיד, רק על כתבות בדירוג 7 ומעלה מתוך 10.')]],
   ], notify, v => { notify = v; showEmail(); });
   showEmail();
 
@@ -424,6 +424,7 @@ async function section(prefs, slug) {
     const b = el('button', 'tab', tt && tt.ticker ? tt.ticker : full); // traders read tickers
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', s === slug);
+    if (tt && tt.ticker) b.setAttribute('aria-label', `${tt.ticker}, ${full}`);
     b.style.setProperty('--accent', `var(--${s}, var(--ink))`);
     b.addEventListener('click', () => { if (s !== slug) goTopic(prefs, s); });
     tabs.append(b);
@@ -486,14 +487,32 @@ async function section(prefs, slug) {
     const isNew = s => !base || s.updated_at > base || (!isRead(s.id) && Date.now() - new Date(s.updated_at) < 864e5);
     const fresh = stories.filter(isNew);
     const older = stories.filter(s => !isNew(s));
-    fresh.sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
+    const byTime = (a, b) => (b.updated_at > a.updated_at ? 1 : -1);
+    const byTop = (a, b) => b.importance - a.importance || byTime(a, b);
+    const sort = sortMode();
+    fresh.sort(sort === 'top' ? byTop : byTime);
+    older.sort(sort === 'top' ? byTop : byTime);
 
     const secHead = (title, note, cls) => {
       const h = el('div', cls ? `sec-head ${cls}` : 'sec-head');
-      h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
+      h.append(title instanceof Node ? title : el('h2', 'h2', title), el('span', 'eyebrow', note));
       return h;
     };
-    const parts = [secHead(T('Latest', 'אחרונות'), '')];
+    // The label always matches the order: Latest = newest first, Top = most important first
+    const toggle = el('div', 'sort-toggle');
+    toggle.setAttribute('role', 'group');
+    toggle.setAttribute('aria-label', T('Sort stories', 'מיון כתבות'));
+    for (const [m, en, he] of [['latest', 'Latest', 'אחרונות'], ['top', 'Top stories', 'הכי חשובות']]) {
+      const b = el('button', 'sort-btn', T(en, he));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(m === sort));
+      b.addEventListener('click', () => { if (m !== sort) { store.set(SORT, m); render(FEED.get(slug) || { stories, topic: info }); } });
+      toggle.append(b);
+    }
+    const ticker = t && t.ticker ? t.ticker : topicName(t);
+    // guests on their first visit see "everything recent", not a false "new since last time"
+    const scope = !base ? T(`First visit · recent ${ticker} news`, `ביקור ראשון · חדשות אחרונות על ${ticker}`) : T(`${ticker} news only`, `רק חדשות ${ticker}`);
+    const parts = [secHead(toggle, scope)];
     if (fresh.length) {
       const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {
@@ -526,6 +545,9 @@ async function section(prefs, slug) {
     body.replaceChildren(el('p', 'muted', T('Could not load stories.', 'לא הצלחנו לטעון את הכתבות.')), retry);
   }
 }
+
+const SORT = 'unhyped.sort';
+function sortMode() { return store.get(SORT) === 'top' ? 'top' : 'latest'; }
 
 // ---------- "Since you last checked": the 3 things worth knowing across the whole watchlist ----------
 // Every new story on the watchlist stays here until the reader opens it, swipes it away, or taps Close all.

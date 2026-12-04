@@ -124,8 +124,8 @@ function linkOf(block) {
 async function collect(topic, recent) {
   const since = Date.now() - CFG.hours_back * 3600e3;
   const keywords = (topic.keywords || []).map(k => k.toLowerCase());
-  const knownUrls = new Set();
-  for (const s of recent) for (const src of (s.sources || [])) knownUrls.add(src.url);
+  const knownUrls = new Set(), knownTitles = new Set();
+  for (const s of recent) for (const src of (s.sources || [])) { knownUrls.add(src.url); knownTitles.add(titleKey(src.title)); }
   const articles = [], seenTitles = new Set(), report = [];
 
   for (const feedUrl of (topic.feeds || [])) {
@@ -149,8 +149,9 @@ async function collect(topic, recent) {
       const hay = (title + ' ' + summary).toLowerCase();
       if (keywords.length && !keywords.some(k => hay.includes(k))) continue;
       if (knownUrls.has(url)) continue;
-      const key = title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (seenTitles.has(key)) continue;
+      // syndicated copies (Yahoo/MSN/etc. reposting the same wire story) share the title: keep one
+      const key = titleKey(title);
+      if (seenTitles.has(key) || knownTitles.has(key)) continue;
       seenTitles.add(key);
       articles.push({ url, title, summary, publisher, published_at: isNaN(time) ? null : new Date(time).toISOString() });
       kept++;
@@ -183,7 +184,9 @@ ACCURACY RULES (most important):
 4. Numbers: give the unit, what is counted (for example registrations, not deliveries), the comparison base (vs last year, vs last month) and the date. When sources disagree, attribute each number ("Fortune estimated X; WSJ reported Y").
 5. Stock moves: give the ticker and exchange (for example "NVDA on Nasdaq"), the size and the date if the articles give them. Never say the news caused a move unless an article says so; if the whole market moved too, say so.
 6. No hype or filler words: critical, cements, significant, massive, game-changer, signals, poised, notably. No generic advice. Never say buy, sell or hold.
-7. ${topic.kind === 'public_company' ? 'For a company, EVERY section must be filled, so a reader of any ticker gets the full picture. When the articles are thin, fill background, impact_company, bull_case, bear_case, what_to_watch, unknowns and key_terms from well-established, stable knowledge about the company (what it does, its main business lines and customers, how it makes money, its usual events such as quarterly earnings and annual meetings). Never invent news: no new numbers, prices, quotes, dates or analyst names that are not in the articles. analysts stays "" when no named analyst is in the articles; timeline and key_numbers stay [] when the articles have none.' : 'If a section has nothing real to say from the articles, return an empty string "" for it (in both languages). Empty is better than filler.'} Never write "Not enough information".
+7. ATTRIBUTION AND UNCERTAINTY: every material fact, every number and every disputed claim gets an entry in "claims" with who says it and its status. When the main claim is only reported, alleged, disputed or rumored, the headline AND bottom_line must say so in words ("Reuters reports...", "...according to a lawsuit", "...Tesla denies"). Never make the headline more certain than the weakest source behind its main claim.
+8. SERIOUS PERSONAL ALLEGATIONS: if the story reports an accusation against a NAMED PERSON of a crime, fraud, sexual misconduct, harassment, abuse, corruption or similar wrongdoing that is not yet proven in court, set review.needed = true and give the reason in one sentence. A human checks it before anyone sees it. Accusations against a company only (lawsuits, regulator probes) do not need review.
+9. ${topic.kind === 'public_company' ? 'For a company, EVERY section must be filled, so a reader of any ticker gets the full picture. When the articles are thin, fill background, impact_company, bull_case, bear_case, what_to_watch, unknowns and key_terms from well-established, stable knowledge about the company (what it does, its main business lines and customers, how it makes money, its usual events such as quarterly earnings and annual meetings). Never invent news: no new numbers, prices, quotes, dates or analyst names that are not in the articles. analysts stays "" when no named analyst is in the articles; timeline and key_numbers stay [] when the articles have none.' : 'If a section has nothing real to say from the articles, return an empty string "" for it (in both languages). Empty is better than filler.'} Never write "Not enough information".
 
 LABEL: "official" ONLY when one of the provided articles is published by the company/club/body itself (its newsroom, investor relations, press-release wire) or is an official filing or regulator notice. Media coverage of an announcement, however many outlets, is "report". "rumor" = a single non-official source, or unconfirmed claims. label_reason: one short sentence saying who supports the main claim ("Tesla's proxy filing sets the date." / "Reuters reported the talks; the companies have not confirmed.").
 
@@ -195,10 +198,10 @@ SECTIONS (plain English, short sentences, explain any jargon, no emojis; "he" = 
 - background (60-100 words or ""): the context a newcomer needs to follow this story: what the company, product, deal, case or person is, and how we got here. Here you may use well-established general knowledge (what a company does, what a term means), but no new numbers, dates or claims that are not in the articles.
 - what_happened (required, 100-160 words): who did what, when, at what stage, the details that matter, and the other side's response.
 - timeline: 0-6 items {"date":"Nov 27","event":"Tesla filed acquisition plans with Germany's antitrust office"}, oldest first, only dates in the articles. [] if none.
-- why_it_matters (required, 60-100 words): the concrete consequences of THIS event and for whom.
+- why_it_matters (required, 40-70 words): ${topic.ticker ? `specifically for ${topic.ticker} holders: ` : ''}the concrete consequence of THIS event, in plain words. Do not repeat the bottom line; impact_company covers the business mechanism, impact_stock the share price, for_you the personal takeaway.
 - key_numbers: 0-6 items {"value":"9,211","what":"Tesla registrations in France in November, up 479% vs a year earlier"}. Only numbers stated in the articles. [] if none.
 - impact_company (60-100 words or ""): the mechanism (revenue, costs, capacity, demand, legal, leadership), the size if known, and what is still undisclosed. ${topic.kind === 'sports_team' ? 'For a team: effect on the squad and results.' : topic.kind === 'field' ? 'For a field: effect on the main companies in it.' : ''}
-- impact_stock (60-100 words${topic.kind === 'public_company' ? ', required' : ' or ""'}): ${topic.kind === 'sports_team' ? 'effect on the league table and the season.' : 'Write two short parts. Start with "What the stock did:" (a measured move with ticker, exchange, date and size, and who explained it, from the articles; or "No clear move reported."). Then "What could move it next:" HOW this news could affect the share price: which part of the valuation it touches (growth, margins, risk, sentiment), what would make the effect bigger or smaller, and any measured move with ticker, date and size from the articles. Never invent a move; never say the news caused a move unless an article says so.'}
+- impact_stock (60-100 words${topic.kind === 'public_company' ? ', required' : ' or ""'}): ${topic.kind === 'sports_team' ? 'effect on the league table and the season.' : 'Write two short parts. Start with "What the stock did:" (a measured move with ticker, exchange, date, market session (regular, premarket or after-hours) and size, naming the outlet that reported it; or "No clear move reported."). Any reason for a move must be attributed ("Reuters tied the drop to..."); if no article explains the move, say the cause is not stated. Then "What could move it next:" HOW this news could affect the share price: which part of the valuation it touches (growth, margins, risk, sentiment), what would make the effect bigger or smaller, and any measured move with ticker, date and size from the articles. Never invent a move; never say the news caused a move unless an article says so.'}
 - for_you (40-70 words or ""): what this means in plain words for someone who ${topic.kind === 'public_company' ? 'holds or follows the stock: what changes for them, what risk or opportunity to understand. No advice, never buy/sell/hold.' : 'follows this topic.'}
 - bull_case and bear_case (each 40-70 words, or both ""): the strongest argument on each side and the assumption it depends on.
 - analysts (30-80 words or ""): only NAMED firms or analysts with their view, rating or target. "" if no named analyst.
@@ -211,7 +214,9 @@ IMPORTANCE: importance_reason = one short sentence on why this matters at its cu
 
 If an EXISTING story is given, update it with the new articles, keep facts that are still true, and fill what_changed.
 Return JSON only, in this shape:
-{"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_changed":"","background":"","what_happened":"","timeline":[{"date":"","event":""}],"why_it_matters":"","key_numbers":[{"value":"","what":""}],"impact_company":"","impact_stock":"","for_you":"","bull_case":"","bear_case":"","analysts":"","what_to_watch":"","unknowns":"","key_terms":[{"term":"","meaning":""}],"label_reason":"","importance_reason":""},"he":{"same keys, Hebrew":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","source_url":""}]}`;
+{"headline":{"en":"","he":""},"sections":{"en":{"bottom_line":"","what_changed":"","background":"","what_happened":"","timeline":[{"date":"","event":""}],"why_it_matters":"","key_numbers":[{"value":"","what":""}],"impact_company":"","impact_stock":"","for_you":"","bull_case":"","bear_case":"","analysts":"","what_to_watch":"","unknowns":"","key_terms":[{"term":"","meaning":""}],"label_reason":"","importance_reason":""},"he":{"same keys, Hebrew":""}},"label":"official|report|rumor","sentiment":"positive|negative|neutral","sentiment_strength":1,"claims":[{"text":"","who":"Reuters","status":"confirmed|reported|alleged|disputed","source_url":""}],"stock_move":{"status":"reported|none","ticker":"","when":"Dec 3","session":"regular|premarket|after-hours","size":"-3.1%","source_url":""},"review":{"needed":false,"reason":""}}
+claims: 3-10 items, one per material fact, number or disputed claim; source_url must be one of the input article urls.
+stock_move: "reported" only when an article states a measured move of this ticker; source_url is that article. Otherwise {"status":"none"}.`;
 
 // Backup dedupe: join an existing story when the headlines share most of their important words.
 function closestStory(topic, recent, arts) {
@@ -232,19 +237,28 @@ function closestStory(topic, recent, arts) {
 
 // "official" needs a primary source in the input: the company itself, a press-release wire, or a government/regulator site.
 // Otherwise it becomes "report" (never "rumor", so the feed does not turn red).
-function hasPrimarySource(topic, arts) {
+function hasPrimarySource(topic, arts) { return arts.some(a => isPrimary(topic, a)); }
+function isPrimary(topic, a) {
   const name = String(topic.name_en || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
   const wires = /(business wire|businesswire|pr newswire|prnewswire|globenewswire|globe newswire|sec\.gov|\.gov\b|investor relations|newsroom)/i;
-  return arts.some(a => {
+  {
     const pub = String(a.publisher || '').toLowerCase().replace(/[^a-z0-9. ]/g, '').trim();
     let host = '';
     try { host = new URL(a.url).hostname.replace(/^www\./, ''); } catch {}
     if (wires.test(pub) || wires.test(host)) return true;
     if (name && (pub === name || pub === name + '.com' || new RegExp('^' + name + ' (newsroom|ir|investors?|inc|corp|corporation|fc|football club)$').test(pub))) return true;
     const first = name.split(' ')[0];
-    return first && host && !host.includes('google.') && (host === first + '.com' || host.endsWith('.' + first + '.com'));
-  });
+    return !!(first && host && !host.includes('google.') && (host === first + '.com' || host.endsWith('.' + first + '.com')));
+  }
 }
+// Primary evidence (company, wire, regulator) first; then original reporting before reposts (by time).
+const primaryFirst = (topic, list) => [...list].sort((a, b) => (isPrimary(topic, b) - isPrimary(topic, a)) || String(a.published_at || '').localeCompare(String(b.published_at || '')));
+
+// Hedge words a headline needs when its main claim is not confirmed
+const HEDGE = /\b(reports?|reported|reportedly|says?|said|according|alleg\w*|accus\w*|claims?|denies|denied|disput\w*|may|might|could|in talks|sources?|lawsuit|sues?|sued|probe|weighs?|considers?|plans?|expects?|seeks?)\b|\?/i;
+// Stray punctuation from the model: double periods, space before a mark, empty brackets
+const tidy = (t) => typeof t === 'string' ? t.replace(/\s+([.,;:!?])/g, '$1').replace(/([.!?])\.+/g, '$1').replace(/,\s*\./g, '.').replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').trim() : t;
+const PERSONAL = /\b(sexual|harass\w*|assault\w*|rape|abus\w*|molest\w*|stalk\w*)\b/i;
 
 // Same article reached two ways (Google News link and direct link) counts once.
 const titleKey = (t) => String(t || '').toLowerCase().replace(/&#?[a-z0-9]+;/g, '').replace(/[’'`]/g, '')
@@ -274,6 +288,7 @@ function validate(j, g, topic) {
     sec.key_terms = list(sec.key_terms, 'term', 'meaning', 3);
   }
   if (/[\u0590-\u05FF]/.test(JSON.stringify(s.sections.en))) return { why: 'Hebrew inside English text' };
+  for (const l of ['en', 'he']) { s.headline[l] = tidy(s.headline[l]); for (const k in s.sections[l]) s.sections[l][k] = tidy(s.sections[l][k]); }
   // a section exists in Hebrew only if it exists in English
   for (const k of OPTIONAL) if (!s.sections.en[k]) s.sections.he[k] = '';
   if (!s.sections.en.bull_case || !s.sections.en.bear_case) for (const l of ['en', 'he']) { s.sections[l].bull_case = ''; s.sections[l].bear_case = ''; }
@@ -286,14 +301,33 @@ function validate(j, g, topic) {
   const claims = Array.isArray(s.claims) ? s.claims : [];
   if (!claims.length) return { why: 'no claims' };
   if (claims.some(c => !allowed.has(c.source_url))) return { why: 'claim cites a URL that was not in the input' };
-  return { s, strength, claims };
+  const STATUS = ['confirmed', 'reported', 'alleged', 'disputed'];
+  const pubOf = new Map(g.articles.map(a => [a.url, a.publisher]));
+  const cleanClaims = claims.filter(c => c && c.text).slice(0, 10).map(c => ({ text: tidy(String(c.text)), who: String(c.who || pubOf.get(c.source_url) || ''), status: STATUS.includes(c.status) ? c.status : 'reported', source_url: c.source_url }));
+  // P0.4 stock move: must be this ticker and cite an input article, else it is shown as unverified
+  const m = s.stock_move && typeof s.stock_move === 'object' ? s.stock_move : {};
+  let stock_move = { status: 'none' };
+  if (m.status === 'reported') {
+    const ok = topic && topic.ticker && String(m.ticker || '').toUpperCase() === topic.ticker.toUpperCase() && allowed.has(m.source_url) && m.when;
+    stock_move = { status: ok ? 'verified' : 'unverified', ticker: String(m.ticker || ''), when: String(m.when || ''), session: ['regular', 'premarket', 'after-hours'].includes(m.session) ? m.session : '', size: String(m.size || ''), source_url: allowed.has(m.source_url) ? m.source_url : '', who: pubOf.get(m.source_url) || '' };
+    if (!ok) log(`  note: stock move unverified (${m.ticker} / ${m.source_url ? 'source' : 'no source'})`);
+  }
+  // P0.1 serious personal allegations: hold for a human
+  const r = s.review && typeof s.review === 'object' ? s.review : {};
+  const enText = s.headline.en + ' ' + JSON.stringify(s.sections.en);
+  const review = r.needed === true ? { reason: tidy(String(r.reason || 'Serious allegation against a named person')) }
+    : PERSONAL.test(enText) ? { reason: 'Mentions sexual misconduct, harassment, assault or abuse' } : null;
+  // P0.2 uncertainty must survive in the headline
+  const weak = s.label !== 'official' && cleanClaims.some(c => c.status === 'alleged' || c.status === 'disputed');
+  if ((s.label === 'rumor' || weak) && !HEDGE.test(s.headline.en)) log(`  note: headline sounds certain for a ${s.label}: ${s.headline.en}`);
+  return { s, strength, claims: cleanClaims, stock_move, review };
 }
 
 // ---------- one topic ----------
 async function runTopic(topic, stats) {
   log(`\n# ${topic.slug}`);
   const since48 = new Date(Date.now() - 48 * 3600e3).toISOString();
-  const { data: recent, error } = await sb.from('stories').select('id, topic_id, headline, sections, sources, edited_by_admin, importance')
+  const { data: recent, error } = await sb.from('stories').select('id, topic_id, headline, sections, sources, edited_by_admin, importance, hidden')
     .eq('topic_id', topic.id).gte('created_at', since48);
   if (error) throw error;
   const articles = await collect(topic, recent);
@@ -339,29 +373,36 @@ async function runTopic(topic, stats) {
     const wj = await gemini(CFG.write_model, {
       systemInstruction: { parts: [{ text: writerSystem(topic) }] },
       contents: [{ role: 'user', parts: [{ text: JSON.stringify({
-        articles: (await withFullText(arts)).map(a => ({ url: a.url, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at, full_text: a.text || undefined })),
-        existing_story: existing ? { headline: existing.headline, sections: existing.sections } : null,
+        articles: (await withFullText(primaryFirst(topic, arts))).map(a => ({ url: a.url, title: a.title, summary: a.summary, publisher: a.publisher, published: a.published_at, primary_source: isPrimary(topic, a) || undefined, full_text: a.text || undefined })),
+        existing_story: existing ? { headline: existing.headline, sections: { en: existing.sections && existing.sections.en, he: existing.sections && existing.sections.he } } : null,
       }) }] }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 16000, thinkingConfig: { thinkingLevel: 'low' } },
     });
     stats.ai_calls++;
     const v = validate(wj, g, topic);
     if (v.why) { log(`  SKIPPED story: ${v.why}`); stats.skipped++; continue; }
-    if (DRY) { stats.previews++; log('  PREVIEW (not saved): ' + JSON.stringify({ label: v.s.label, headline: v.s.headline.en, en: v.s.sections.en }, null, 1)); continue; }
+    if (DRY) { stats.previews++; log('  PREVIEW (not saved): ' + JSON.stringify({ label: v.s.label, headline: v.s.headline.en, review: v.review, stock_move: v.stock_move, claims: v.claims, en: v.s.sections.en }, null, 1)); continue; }
 
     const now = new Date().toISOString();
     const merged = [...(existing ? existing.sources || [] : [])];
     if (v.s.label === 'official' && !hasPrimarySource(topic, [...arts, ...merged])) { v.s.label = 'report'; v.s.sections.en.label_reason = 'Reported by the media; no company or regulator source in our list yet.'; v.s.sections.he.label_reason = 'דווח בתקשורת; עדיין אין לנו מקור רשמי של החברה או של רגולטור.'; log('  label official -> report (no primary source)'); }
     for (const a of arts) if (!merged.some(m => m.url === a.url || titleKey(m.title) === titleKey(a.title))) merged.push({ url: a.url, title: a.title, publisher: a.publisher, published_at: a.published_at });
+    const sources = primaryFirst(topic, merged).map(m => ({ ...m, primary: isPrimary(topic, m) || undefined }));
+    // A story an admin already cleared (review on record, now visible) stays visible.
+    const cleared = existing && existing.sections && existing.sections.review && existing.hidden === false;
+    const hold = v.review && !cleared;
+    if (hold) log(`  HELD FOR REVIEW (hidden): ${v.review.reason}`);
     let res;
     if (existing && existing.edited_by_admin) {
-      res = await sb.from('stories').update({ sources: merged, updated_at: now }).eq('id', existing.id); // admin text stays
+      res = await sb.from('stories').update({ sources, updated_at: now }).eq('id', existing.id); // admin text stays
     } else {
-      const body = { headline: v.s.headline, sections: { en: v.s.sections.en, he: v.s.sections.he, claims: v.claims }, label: v.s.label,
-        sentiment: v.s.sentiment, sentiment_strength: v.strength, importance, sources: merged, updated_at: now };
+      const review = hold ? { ...v.review, held_at: now } : (existing && existing.sections && existing.sections.review) || undefined;
+      const body = { headline: v.s.headline, sections: { en: v.s.sections.en, he: v.s.sections.he, claims: v.claims, stock_move: v.stock_move, review }, label: v.s.label,
+        sentiment: v.s.sentiment, sentiment_strength: v.strength, importance, sources, updated_at: now, ...(hold ? { hidden: true } : {}) };
       res = existing ? await sb.from('stories').update(body).eq('id', existing.id) : await sb.from('stories').insert({ ...body, topic_id: topic.id });
     }
     if (res.error) { log(`  SAVE FAILED: ${res.error.message}`); stats.skipped++; continue; }
+    if (hold) stats.held = (stats.held || 0) + 1;
     existing ? stats.updated++ : stats.created++;
     log(`  saved (${existing ? 'updated' : 'new'}): ${v.s.headline.en}`);
   }
@@ -409,7 +450,7 @@ if (REWRITE > 0) {
       if (v.why) { log(`  SKIPPED ${r.id}: ${v.why}`); stats.skipped++; continue; }
       if (DRY) { log(`  would rewrite: ${v.s.headline.en}`); continue; }
       // keep the label, importance, sources and time: only the text gets the new format
-      const res = await sb.from('stories').update({ headline: v.s.headline, sections: { en: v.s.sections.en, he: v.s.sections.he, claims: v.claims } }).eq('id', r.id);
+      const res = await sb.from('stories').update({ headline: v.s.headline, sections: { en: v.s.sections.en, he: v.s.sections.he, claims: v.claims, stock_move: v.stock_move, review: (r.sections && r.sections.review) || (v.review ? { ...v.review, held_at: new Date().toISOString() } : undefined) }, ...(v.review && !(r.sections && r.sections.review) ? { hidden: true } : {}) }).eq('id', r.id);
       if (res.error) { log(`  SAVE FAILED: ${res.error.message}`); stats.skipped++; continue; }
       stats.updated++;
       log(`  rewritten: ${v.s.headline.en}`);

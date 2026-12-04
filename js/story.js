@@ -20,16 +20,20 @@ const SECTIONS = [
   ['what_happened', T('What happened', 'מה קרה')],
   ['background', T('Background', 'רקע')],
   ['timeline', T('Timeline', 'ציר זמן')],
-  ['why_it_matters', T('Why it matters', 'למה זה חשוב')],
-  ['impact_company', T('Company impact', 'השפעה על החברה')],
-  ['impact_stock', T('How it could affect the stock', 'איך זה יכול להשפיע על המניה')],
+  ['impact_company', T('Business impact', 'השפעה על העסק')],
+  ['impact_stock', T('Stock impact', 'השפעה על המניה')],
   ['for_you', T('What it means for you', 'מה זה אומר עבורך')],
   ['bull_bear', T('Bull vs. Bear', 'שורים מול דובים')],
   ['analysts', T('Analysts', 'אנליסטים')],
   ['what_to_watch', T('What to watch next', 'מה לעקוב אחריו')],
   ['unknowns', T('Still unknown', 'מה עוד לא ידוע')],
   ['key_terms', T('Key terms', 'מושגים')],
+  ['claims', T('Who says what', 'מי אומר מה')],
 ];
+// Stray punctuation in older stories: double periods, a space before a mark
+const tidy = (t) => typeof t === 'string' ? t.replace(/\s+([.,;:!?])/g, '$1').replace(/([.!?])\.+/g, '$1').replace(/\s{2,}/g, ' ').trim() : t;
+const STATUS = { confirmed: T('Confirmed', 'מאושר'), reported: T('Reported', 'דווח'), alleged: T('Alleged', 'נטען'), disputed: T('Disputed', 'שנוי במחלוקת') };
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 // Empty or filler sections are not shown at all
 const EMPTY = new Set(['', 'Not enough information', 'Not relevant', 'אין מספיק מידע', 'לא רלוונטי']);
 const has = (v) => typeof v === 'string' && !EMPTY.has(v.trim().replace(/\.$/, ''));
@@ -63,7 +67,8 @@ async function showStory(id) {
     const v = story.sections.he[k];
     if (Array.isArray(v) ? v.length : has(v)) en[k] = v;
   }
-  const headline = pick(story.headline);
+  for (const k in en) en[k] = tidy(en[k]);
+  const headline = tidy(pick(story.headline));
   document.title = `${headline} · Unhyped`;
   document.body.style.setProperty('--accent', `var(--${t.slug}, var(--ink))`);
   const back = document.getElementById('back');
@@ -81,6 +86,12 @@ async function showStory(id) {
 
   const bottom = el('section', 'bottom-line');
   bottom.append(el('div', 'eyebrow', T('Bottom line', 'בשורה התחתונה')), el('p', '', en.bottom_line));
+  // Why it matters sits right under the bottom line, named for the ticker
+  if (has(en.why_it_matters)) {
+    const w = el('div', 'why-box');
+    w.append(el('div', 'eyebrow', t.ticker ? T(`Why it matters for ${t.ticker}`, `למה זה חשוב ל-${t.ticker}`) : T('Why it matters', 'למה זה חשוב')), el('p', '', en.why_it_matters));
+    bottom.append(w);
+  }
 
   const extras = [];
   if (has(en.what_changed)) {
@@ -128,29 +139,47 @@ async function showStory(id) {
     extras.push(ms);
   }
 
-  const names = t.kind === 'sports_team' ? SECTIONS_TEAM : t.kind === 'field' ? SECTIONS_FIELD : {};
+  const names = t.kind === 'sports_team' ? SECTIONS_TEAM : t.kind === 'field' ? SECTIONS_FIELD : t.ticker ? { for_you: T(`If you hold ${t.ticker}`, `אם יש לך ${t.ticker}`) } : {};
+  const claims = Array.isArray(story.sections.claims) ? story.sections.claims.filter(c => c && c.text) : [];
+  if (claims.length && !HE) en.claims = claims; // claim text is English only
   const parts = el('div', 'sections');
   let shown = 0;
   for (const [key, label] of SECTIONS) {
-    const LISTS = { timeline: ['date', 'event'], key_terms: ['term', 'meaning'] };
+    const LISTS = { timeline: ['date', 'event'], key_terms: ['term', 'meaning'], claims: ['text', 'who'] };
     if (LISTS[key] ? !(Array.isArray(en[key]) && en[key].length) : key === 'bull_bear' ? !(has(en.bull_case) && has(en.bear_case)) : !has(en[key])) continue;
     const d = el('details', 'section');
     // all closed: the reader opens only what they want to know
     shown++;
     const sum = el('summary');
-    sum.append(el('span', 'num', String(shown).padStart(2, '0')), el('span', 'label', names[key] || label));
+    const num = el('span', 'num', String(shown).padStart(2, '0'));
+    num.setAttribute('aria-hidden', 'true');
+    sum.append(num, el('span', 'label', names[key] || label));
     d.append(sum);
     const body = el('div', 'section-body');
     if (key === 'bull_bear') {
       const bull = el('p'); bull.append(el('span', 'label-inline', T('BULL', 'שורי')), en.bull_case);
       const bear = el('p'); bear.append(el('span', 'label-inline', T('BEAR', 'דובי')), en.bear_case);
       body.append(bull, bear);
+    } else if (key === 'claims') {
+      const ul = el('ul', 'list-claims');
+      for (const c of en.claims) {
+        const li = el('li');
+        const st = el('span', `claim-status st-${c.status || 'reported'}`, STATUS[c.status] || STATUS.reported);
+        const src = el('a', 'claim-src', c.who || hostOf(c.source_url) || T('Source', 'מקור'));
+        src.href = c.source_url; src.target = '_blank'; src.rel = 'noopener noreferrer';
+        li.append(st, el('span', '', tidy(c.text) + ' '), src);
+        ul.append(li);
+      }
+      body.append(ul);
     } else if (LISTS[key]) {
       const [a, b] = LISTS[key];
       const ul = el('ul', `list-${key}`);
       for (const it of en[key]) { const li = el('li'); li.append(el('b', '', it[a]), el('span', '', it[b])); ul.append(li); }
       body.append(ul);
-    } else body.append(el('p', '', en[key]));
+    } else {
+      if (key === 'impact_stock' && t.kind === 'public_company') body.append(moveTag(story.sections.stock_move, t));
+      body.append(el('p', '', en[key]));
+    }
     d.append(body);
     parts.append(d);
   }
@@ -160,7 +189,10 @@ async function showStory(id) {
   src.append(el('div', 'eyebrow', T('Sources', 'מקורות')), srcList);
   story.sources.forEach((s, i) => {
     const a = el('a', 'source-link');
-    a.append(el('span', '', `${s.publisher || T('Source', 'מקור')}: ${s.title || s.url}`), el('span', '', '↗'));
+    const txt = el('span', '', `${s.publisher || T('Source', 'מקור')}: ${s.title || s.url}`);
+    if (s.primary) txt.prepend(el('span', 'src-primary', T('Primary', 'מקור ראשוני')));
+    a.append(txt, el('span', '', '↗'));
+    a.setAttribute('aria-label', `${s.publisher || ''}: ${s.title || s.url} (${T('opens in a new tab', 'נפתח בלשונית חדשה')})`);
     a.href = s.url;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -181,6 +213,24 @@ async function showStory(id) {
   view.replaceChildren(head, bottom, ...extras, ...(shown ? [parts] : []), src);
   markRead(story.id);
   nextStory(story);
+}
+
+// Stock-impact check: a price move counts only when a source states it for this ticker, with a date
+function moveTag(m, t) {
+  const box = el('p', 'move-tag');
+  if (m && m.status === 'verified') {
+    box.classList.add('ok');
+    const session = { regular: T('regular session', 'מסחר רגיל'), premarket: T('premarket', 'טרום מסחר'), 'after-hours': T('after hours', 'אחרי שעות המסחר') }[m.session] || '';
+    box.append(T('Move reported: ', 'תנועה מדווחת: '), el('b', '', [m.ticker, m.size].filter(Boolean).join(' ')), ` · ${[m.when, session].filter(Boolean).join(', ')} · `);
+    const a = el('a', '', m.who || hostOf(m.source_url)); a.href = m.source_url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    box.append(a);
+  } else {
+    box.classList.add('unverified');
+    box.append(el('b', '', T('Unverified', 'לא מאומת')), ' · ', m && m.status === 'unverified'
+      ? T(`We could not match the price move to a dated ${t.ticker} source. Check the live chart.`, `לא הצלחנו לקשר את תנועת המחיר למקור מתוארך על ${t.ticker}. בדקו בגרף החי.`)
+      : T('No source in this story states a measured price move. Causes below are possibilities, not facts.', 'אין בכתבה מקור שמציין תנועת מחיר מדודה. הסיבות כאן הן אפשרויות, לא עובדות.'));
+  }
+  return box;
 }
 
 // First sentence, without cutting at "Dec." or "U.S." style abbreviations
