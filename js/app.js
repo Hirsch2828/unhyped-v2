@@ -9,6 +9,7 @@ import { priceChart } from './chart.js';
 import { T, HE, pick, topicName, timeAgo, LABELS, stories as nStories, langButton } from './i18n.js';
 import { swipeCards, pullToRefresh } from './gestures.js';
 import { signedIn, pull, accountBox, pendingToast, openSheet, accountEmail } from './account.js';
+import { welcome, welcomed, briefOffer } from './welcome.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -59,6 +60,7 @@ function bars(n) {
 }
 
 let TOPICS = [];
+let FIRST = false; // very first setup: the morning brief gets its own screen after this one
 const topicBySlug = (s) => TOPICS.find(t => t.slug === s);
 
 // ---------- screen 1: what do you follow? ----------
@@ -251,14 +253,22 @@ function setupFeed(prefs) {
   ], notify, v => { notify = v; showEmail(); });
   showEmail();
 
-  const go = el('button', 'btn-primary', T('Open Unhyped →', 'לפתיחת Unhyped ←'));
+  const go = el('button', 'btn-primary', FIRST ? T('Continue →', 'המשך ←') : T('Open Unhyped →', 'לפתיחת Unhyped ←'));
   go.addEventListener('click', () => {
+    if (FIRST) {
+      const open = (n) => { notify = n; const p = save(); FIRST = false; history.replaceState(null, '', `/?topic=${def}`); section(p, def); return p; };
+      return briefOffer({
+        onYes: () => { open('all'); if (!signedIn()) setTimeout(() => openSheet({ reason: 'alerts' }), 400); else toast(T('Done. The brief goes to your account email.', 'בוצע. התדריך יגיע למייל של החשבון.')); },
+        onNo: () => open('off'),
+      });
+    }
     const p = save();
     history.replaceState(null, '', `/?topic=${def}`);
     section(p, def);
   });
 
-  app.replaceChildren(top, el('h1', '', T('Your watchlist', 'רשימת המעקב שלך')), g1, g2, alertBox, note, go);
+  if (FIRST) app.replaceChildren(top, el('h1', '', T('Your watchlist', 'רשימת המעקב שלך')), g1, go);
+  else app.replaceChildren(top, el('h1', '', T('Your watchlist', 'רשימת המעקב שלך')), g1, g2, alertBox, note, go);
 }
 
 // ---------- screen 3: section ----------
@@ -753,7 +763,12 @@ async function start() {
   let prefs = store.get(PREFS);
   if (prefs) prefs.topics = (prefs.topics || []).filter(s => topicBySlug(s));
   if (params.has('saved')) return savedScreen();
-  if (!prefs || !prefs.topics.length || params.has('setup')) return pickTopics(prefs);
+  if (!prefs || !prefs.topics.length) {
+    FIRST = true;
+    if (!welcomed()) return welcome(() => pickTopics(prefs));
+    return pickTopics(prefs);
+  }
+  if (params.has('setup')) return pickTopics(prefs);
 
   const want = params.get('topic');
   const slug = prefs.topics.includes(want) ? want : (prefs.topics.includes(prefs.default) ? prefs.default : prefs.topics[0]);
