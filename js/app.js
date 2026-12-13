@@ -19,7 +19,7 @@ const PREFS = 'unhyped.prefs';      // { topics: [slug], default: slug, notify: 
 const VISITS = 'unhyped.visits';    // { slug: iso time of last visit }
 const MAX = 10;
 const LIVE = ['tesla', 'nvidia']; // the engine updates only these for now (FOCUS in hourly.yml); others say "Coming soon"
-const MAG7 = [['TSLA', 'Tesla'], ['NVDA', 'Nvidia'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['GOOGL', 'Alphabet'], ['AMZN', 'Amazon'], ['META', 'Meta']];
+const MAG7 = [['TSLA', 'Tesla', 'טסלה'], ['NVDA', 'Nvidia', 'אנבידיה'], ['AAPL', 'Apple', 'אפל'], ['MSFT', 'Microsoft', 'מיקרוסופט'], ['GOOGL', 'Alphabet', 'אלפבית (גוגל)'], ['AMZN', 'Amazon', 'אמזון'], ['META', 'Meta', 'מטא']];
 
 // ---------- small helpers ----------
 const store = {
@@ -126,10 +126,10 @@ function pickTopics(prefs) {
   }
   // The Magnificent 7 (Tesla, Nvidia, Apple first) plus anything already chosen. Everything else comes from search.
   // A Mag 7 name that isn't in the app yet is added the first time someone taps it.
-  for (const [tk, name] of MAG7) {
+  for (const [tk, name, nameHe] of MAG7) {
     const t = TOPICS.find(x => x.ticker === tk);
     if (t) { addRow(t); continue; }
-    addRow({ slug: `new-${tk}`, ticker: tk, name_en: name, name_he: name }, async (li) => {
+    addRow({ slug: `new-${tk}`, ticker: tk, name_en: name, name_he: nameHe }, async (li) => {
       if (li.classList.contains('busy') || chosen.size >= MAX) return;
       li.classList.add('busy');
       try {
@@ -500,7 +500,9 @@ async function section(prefs, slug) {
     if (stories.length) mood(stories); // background tint only; no "Mood" chip (it told readers nothing)
     else delete document.body.dataset.mood;
     const isNew = s => !base || s.updated_at > base || (!isRead(s.id) && Date.now() - new Date(s.updated_at) < 864e5);
-    const fresh = stories.filter(isNew);
+    const TOP = 7; // Latest shows only stories that matter (7+); the rest wait under "More stories"
+    const fresh = stories.filter(s => isNew(s) && s.importance >= TOP);
+    const minor = stories.filter(s => isNew(s) && s.importance < TOP).sort((a, b) => (b.updated_at > a.updated_at ? 1 : -1));
     const older = stories.filter(s => !isNew(s));
     fresh.sort((a, b) => (b.updated_at > a.updated_at ? 1 : -1)); // Latest = newest first
 
@@ -526,6 +528,10 @@ async function section(prefs, slug) {
       empty.append(el('p', 'empty-title', T('Nothing important new', 'אין משהו חשוב חדש')),
         el('p', 'muted small', stories.length ? T('You’re up to date. Older stories are below.', 'אתם מעודכנים. כתבות קודמות למטה.') : T('No stories on this topic yet. Check back soon.', 'עדיין אין כתבות בנושא. בדקו שוב בקרוב.')));
       parts.push(empty);
+    }
+    if (minor.length) {
+      parts.push(secHead(T('More stories', 'עוד כתבות'), T('below 7/10', 'מתחת ל-7/10'), 'earlier'));
+      const l = el('div', 'story-list'); minor.forEach(s => l.append(storyCard(s))); parts.push(l);
     }
     if (older.length) {
       parts.push(secHead(T('Earlier', 'קודם'), `${older.length}`, 'earlier'));
