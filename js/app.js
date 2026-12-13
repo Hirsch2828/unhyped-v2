@@ -18,6 +18,7 @@ nav.querySelector('nav')?.setAttribute('aria-label', T('Main', 'ניווט רא�
 const PREFS = 'unhyped.prefs';      // { topics: [slug], default: slug, notify: 'off'|'important'|'all' }
 const VISITS = 'unhyped.visits';    // { slug: iso time of last visit }
 const MAX = 10;
+const LIVE = ['tesla', 'nvidia']; // the engine updates only these for now (FOCUS in hourly.yml); others say "Coming soon"
 const MAG7 = [['TSLA', 'Tesla'], ['NVDA', 'Nvidia'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['GOOGL', 'Alphabet'], ['AMZN', 'Amazon'], ['META', 'Meta']];
 
 // ---------- small helpers ----------
@@ -112,6 +113,7 @@ function pickTopics(prefs) {
     li.innerHTML = `<span class="pick-icon">${icon(t.slug)}</span><span class="pick-name"></span><span class="box" aria-hidden="true"></span>`;
     li.querySelector('.pick-name').textContent = topicName(t);
     if (t.ticker) li.querySelector('.pick-name').append(el('span', 'pick-ticker', t.ticker));
+    if (!LIVE.includes(t.slug)) li.querySelector('.pick-name').append(el('span', 'pick-soon', T('Coming soon', 'בקרוב')));
     const toggle = onTap ? () => onTap(li) : () => {
       if (chosen.has(t.slug)) chosen.delete(t.slug);
       else if (chosen.size < MAX) chosen.add(t.slug);
@@ -500,14 +502,22 @@ async function section(prefs, slug) {
     const isNew = s => !base || s.updated_at > base || (!isRead(s.id) && Date.now() - new Date(s.updated_at) < 864e5);
     const fresh = stories.filter(isNew);
     const older = stories.filter(s => !isNew(s));
-    fresh.sort((a, b) => b.importance - a.importance || (b.updated_at > a.updated_at ? 1 : -1));
+    fresh.sort((a, b) => (b.updated_at > a.updated_at ? 1 : -1)); // Latest = newest first
 
     const secHead = (title, note, cls) => {
       const h = el('div', cls ? `sec-head ${cls}` : 'sec-head');
       h.append(el('h2', 'h2', title), el('span', 'eyebrow', note));
       return h;
     };
-    const parts = [secHead(T('Latest', 'אחרונות'), '')];
+    const parts = [];
+    if (!LIVE.includes(slug)) {
+      const last = stories.length ? stories.reduce((m, s) => s.updated_at > m ? s.updated_at : m, '') : '';
+      const when = last ? new Date(last).toLocaleDateString(HE ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' }) : '';
+      parts.push(el('p', 'soon-banner', last
+        ? T(`This stock isn’t updating yet. Latest news from ${when}.`, `המניה הזו עוד לא מתעדכנת. החדשות האחרונות מ-${when}.`)
+        : T('This stock isn’t updating yet. Coming soon.', 'המניה הזו עוד לא מתעדכנת. בקרוב.')));
+    }
+    parts.push(secHead(T('Latest', 'אחרונות'), ''));
     if (fresh.length) {
       const l = el('div', 'story-list'); fresh.forEach((s, i) => l.append(storyCard(s, i === 0))); parts.push(l);
     } else {

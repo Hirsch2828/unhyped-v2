@@ -106,7 +106,7 @@ async function showStory(id) {
   const meter = el('span', 'imp-meter');
   for (let i = 0; i < 3; i++) meter.append(el('i', i < { low: 1, medium: 2, high: 3 }[tk] ? 'f' : ''));
   const impHead = el('div', 'imp-head');
-  impHead.append(meter, el('b', '', tl));
+  impHead.append(meter, el('b', '', tl), el('span', 'imp-score', `${story.importance || 1}/10`));
   imp.append(impHead);
   if (has(en.importance_reason)) imp.append(P(en.importance_reason));
   extras.push(imp);
@@ -185,7 +185,8 @@ async function showStory(id) {
   head.append(meta, el('h1', 'story-title', headline));
   if (why) head.append(why);
   head.append(actions(story, en));
-  view.replaceChildren(head, bottom, ...extras, ...(shown ? [parts] : []), src);
+  const legal = el('p', 'disclaimer', T('General information only. Not investment advice or a recommendation to buy or sell.', 'מידע כללי בלבד. אין לראות בכך ייעוץ השקעות או המלצה לקנות או למכור.'));
+  view.replaceChildren(head, bottom, ...extras, ...(shown ? [parts] : []), src, legal);
   markRead(story.id);
   nextStory(story);
 }

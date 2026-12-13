@@ -101,7 +101,7 @@ function intro(next, total) {
   h.append(el('span', 'wl-accent', T('Zero digging.', 'בלי לחפור.')));
   const sub = el('p', 'wl-sub', T('Everything that moves your stocks, already read, summarized and sourced. Open it anytime and know what changed in 60 seconds.',
     'כל מה שמזיז את המניות שלך, כבר נקרא, מסוכם ועם מקורות. פותחים מתי שרוצים ויודעים מה השתנה תוך 60 שניות.'));
-  body.append(art, h, sub);
+  body.append(art, h, sub, el('p', 'disclaimer', T('General information only. Not investment advice or a recommendation to buy or sell.', 'מידע כללי בלבד. אין לראות בכך ייעוץ השקעות או המלצה לקנות או למכור.')));
   frame(1, total, body, [btn('btn-primary', T('Let’s go →', 'יאללה ←'), next)]);
 }
 
@@ -195,11 +195,11 @@ export function briefOffer({ onYes, onNo }) {
   env.append(el('span', 'wl-env-time', '8:00'), el('b', '', T('Your morning brief', 'תדריך הבוקר שלך')), el('span', 'wl-line l1'), el('span', 'wl-line l2'));
   art.append(env);
   const h = el('h1', 'wl-title wl-title-s', T('Wake up already knowing.', 'קמים וכבר יודעים.'));
-  const sub = el('p', 'wl-sub', T('Every morning before the market opens, one short email: what changed on your stocks overnight, in 60 seconds. Free, and off with one tap.',
-    'כל בוקר לפני פתיחת המסחר, מייל אחד קצר: מה השתנה במניות שלך בלילה, ב-60 שניות. חינם, ומבטלים בלחיצה.'));
+  const sub = el('p', 'wl-sub', T('Coming soon: every morning before the market opens (8:00 Israel time), one short email on what changed on your stocks overnight. Want to know when it’s live?',
+    'בקרוב: כל בוקר לפני פתיחת המסחר (8:00 שעון ישראל), מייל קצר על מה שהשתנה במניות שלך בלילה. רוצים לדעת כשזה עולה?'));
   body.append(art, h, sub);
   frame(total, total, body, [
-    btn('btn-primary', T('Yes, email me every morning', 'כן, שלחו לי כל בוקר'), onYes),
+    btn('btn-primary', T('Notify me when it’s live', 'תודיעו לי כשזה עולה'), onYes),
     btn('wl-skip', T('Not now', 'לא עכשיו'), onNo),
   ]);
 }
