@@ -505,6 +505,7 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 .kn span { display: block; font-size: 13px; line-height: 18px; color: var(--ink2); margin-top: 2px; }
 .imp-head { display: flex; align-items: center; gap: 10px; }
 .imp-head b { font-size: 15px; }
+.imp-score { margin-inline-start: auto; font-size: 13px; font-weight: 700; color: var(--ink3); font-variant-numeric: tabular-nums; }
 .imp-meter { display: flex; gap: 3px; }
 .imp-meter i { width: 14px; height: 6px; border-radius: 3px; background: var(--chip); }
 .imp-meter i.f { background: var(--accent, var(--ink)); }
@@ -534,6 +535,7 @@ html[dir="rtl"] .sheet-input { text-align: right; }
 @media (hover: hover) { .icon-btn:hover { background: var(--chip); } }
 
 /* ticker-first: quick picks, ticker labels, "+" tab */
+.pick-soon { margin-inline-start: 8px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--ink3); border: 1px solid currentColor; opacity: .8; }
 .pick-ticker { unicode-bidi: isolate; margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--ink3); letter-spacing: 0.04em; }
 .tab-add { flex: 0 0 44px; display: grid; place-items: center; padding: 0; font-size: 22px; font-weight: 400; color: var(--ink2); text-decoration: none; }
 
@@ -771,3 +773,8 @@ mark.hl-down { color: var(--down); background: color-mix(in srgb, var(--down) 13
 .hl-on .imp-high .imp-head b { color: var(--down); }
 .hl-on .imp-high .imp-meter i.f { background: var(--down); }
 .hl-on .milestone { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 9%, var(--surface)), var(--surface) 60%); }
+
+/* finish: disclaimer + not-updating banner */
+.disclaimer { margin: 28px 0 8px; font-size: 12px; line-height: 1.5; color: var(--ink3); text-align: center; }
+.wl-body .disclaimer { margin-top: 16px; }
+.soon-banner { margin: 4px 0 16px; padding: 10px 14px; border-radius: 12px; font-size: 14px; color: var(--ink2, var(--ink)); background: color-mix(in srgb, var(--marker, #ffe58a) 35%, transparent); }
